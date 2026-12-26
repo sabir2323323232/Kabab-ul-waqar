@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-ivory: #FAF8F5;
+  --color-paper: #FFFFFF;
+  --color-charcoal: #1A1715;
+  --color-stone-ink: #574F49;
+  --color-line: #E7E2DB;
+  --color-saffron: #B45309;
+  --color-saffron-hover: #92400E;
+  --color-saffron-soft: #FEF3C7;
+  --color-mint: #1B6B4A;
+  --color-mint-soft: #E8F4EE;
+  --color-ember: #B91C1C;
+}
+
+@layer base {
+  html {
+    background-color: #FAF8F5;
+    color: #1A1715;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: #FAF8F5;
+    color: #1A1715;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes grillPop {
+  0% { transform: scale(0.88) translateY(12px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes fadeUp {
+  0% { transform: translateY(18px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes sheenSweep {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  55%, 100% { transform: translateX(260%) skewX(-22deg); }
+}
+
+@keyframes emberGlow {
+  0%, 100% { box-shadow: 0 12px 32px -12px rgba(180, 83, 9, 0.25); }
+  50% { box-shadow: 0 18px 44px -10px rgba(217, 119, 6, 0.42); }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes flameFlicker {
+  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.95; }
+  50% { transform: scaleX(1.38) scaleY(0.82); opacity: 0.72; }
+}
+
+@keyframes roadDashMove {
+  0% { background-position-x: 0px; }
+  100% { background-position-x: -96px; }
+}
+
+@keyframes kenBurnsSlow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.055); }
+}
+
+@keyframes racePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.03); opacity: 0.92; }
+}
+
+.animate-grill-pop {
+  animation: grillPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ember-glow {
+  animation: emberGlow 3.6s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.4s ease-in-out infinite;
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 14s ease-in-out infinite;
+}
+
+.animate-flame {
+  animation: flameFlicker 0.14s ease-in-out infinite;
+  transform-origin: right center;
+}
+
+.animate-race-pulse {
+  animation: racePulse 2.2s ease-in-out infinite;
+}
+
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+  animation: sheenSweep 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.road-lane-stripes {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.28) 0px,
+    rgba(255, 255, 255, 0.28) 38px,
+    transparent 38px,
+    transparent 96px
+  );
+  background-size: 96px 3px;
+  background-repeat: repeat-x;
+  background-position: 0 center;
+}
+
+.road-moving {
+  animation: roadDashMove 0.42s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-grill-pop,
+  .animate-fade-up,
+  .animate-ember-glow,
+  .animate-float-slow,
+  .animate-ken-burns,
+  .animate-flame,
+  .animate-race-pulse,
+  .btn-sheen::after,
+  .road-moving {
+    animation: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,156 @@
+import { MenuItem, RewardVoucher } from '../types/models';
+
+export const IMAGE_ASSETS = {
+  hero: '/src/assets/images/hero_kabab_platter_1798280080356.jpg',
+  paoKabab: '/src/assets/images/item_pao_kabab_1798280080179.jpg',
+  singleKabab: '/src/assets/images/item_single_kabab_1798280080814.jpg',
+  specialKabab: '/src/assets/images/item_special_kabab_1798280081516.jpg',
+  raita: '/src/assets/images/item_raita_chutney_1798280080572.jpg',
+  pepsi: '/src/assets/images/item_cold_pepsi_1798280080973.jpg',
+};
+
+export const SEED_MENU_ITEMS: MenuItem[] = [
+  {
+    id: 'pao_kabab',
+    name: 'Pao Kabab',
+    shortDesc: 'Taaza aur masaledar pao kabab, mint chutney aur pyaaz ke sath.',
+    description:
+      'Garam toasted buttered pao bun ke andar crispy spiced beef kabab, fresh pudina chutney aur pyaaz rings.',
+    price: 350,
+    category: 'Buns & Pao',
+    image: IMAGE_ASSETS.paoKabab,
+    available: true,
+    spiceLevel: 'Medium',
+    servingNote: '1 full pao · Garam serve',
+    sortOrder: 1,
+  },
+  {
+    id: 'ek_kabab',
+    name: '1 Seekh Kabab',
+    shortDesc: 'Ek garma garam smoky beef/chicken seekh kabab.',
+    description:
+      'Koile par tayar mazaydar smoky seekh kabab fresh leemo aur chutney ke sath.',
+    price: 80,
+    category: 'Kababs',
+    image: IMAGE_ASSETS.singleKabab,
+    available: true,
+    spiceLevel: 'Medium',
+    servingNote: '1 piece · Garam',
+    sortOrder: 2,
+  },
+  {
+    id: 'kabab_50',
+    name: '50 Wala Kabab',
+    shortDesc: 'Budget friendly mazedar 50 rupay wala kabab, quick bite ke liye best.',
+    description:
+      'Rozmarra ka favourite garam 50 rupay wala tawa kabab, pao ya raita ke sath behtareen.',
+    price: 50,
+    category: 'Kababs',
+    image: IMAGE_ASSETS.hero,
+    available: true,
+    spiceLevel: 'Medium',
+    servingNote: '1 hot piece · Quick bite',
+    sortOrder: 3,
+  },
+  {
+    id: 'kabab_100',
+    name: '100 Wala Kabab',
+    shortDesc: 'Bara aur juicy 100 rupay wala special kabab extra masale ke sath.',
+    description:
+      'Double weight juicy special beef kabab butter, charred tamatar aur hari mirch ke sath.',
+    price: 100,
+    category: 'Kababs',
+    image: IMAGE_ASSETS.specialKabab,
+    available: true,
+    spiceLevel: 'Spicy',
+    servingNote: 'Jumbo piece · Extra masala',
+    sortOrder: 4,
+  },
+  {
+    id: 'raita',
+    name: 'Special Mint Raita',
+    shortDesc: 'Thanda dahi, pudina aur zeera raita jo kabab ka maza double kar de.',
+    description:
+      'Creamy thanda dahi pudina, bhuna zeera aur hari chutney ke sath.',
+    price: 70,
+    category: 'Sides',
+    image: IMAGE_ASSETS.raita,
+    available: true,
+    spiceLevel: 'Mild',
+    servingNote: '1 thandi bowl',
+    sortOrder: 5,
+  },
+  {
+    id: 'pepsi',
+    name: 'Pepsi (Chilled)',
+    shortDesc: 'Full thandi Pepsi bottle.',
+    description:
+      'Barf jaisi thandi Pepsi, garam kabab ke sath mukammal jodi.',
+    price: 120,
+    category: 'Drinks',
+    image: IMAGE_ASSETS.pepsi,
+    available: true,
+    spiceLevel: 'Mild',
+    servingNote: 'Full thandi bottle',
+    sortOrder: 6,
+  },
+];
+
+export const REWARD_VOUCHERS: RewardVoucher[] = [
+  {
+    id: 'free-raita',
+    title: 'Raita Bilkul Free',
+    description: 'Apne agle table order ke sath thanda special mint raita bilkul muft payen.',
+    pointsCost: 1000,
+    discountLabel: 'Qeemat Rs. 70',
+    image: IMAGE_ASSETS.raita,
+  },
+  {
+    id: 'free-50-kabab',
+    title: '50 Wala Kabab Free',
+    description: '1000+ points ke baad 1 garma garam 50 wala kabab bilkul free.',
+    pointsCost: 1200,
+    discountLabel: 'Qeemat Rs. 50',
+    image: IMAGE_ASSETS.singleKabab,
+  },
+  {
+    id: 'free-100-kabab',
+    title: '100 Wala Kabab Free',
+    description: 'Bara juicy 100 wala special kabab extra masale ke sath muft hasil karein.',
+    pointsCost: 1500,
+    discountLabel: 'Qeemat Rs. 100',
+    image: IMAGE_ASSETS.specialKabab,
+  },
+  {
+    id: 'free-pepsi',
+    title: 'Chilled Pepsi Free',
+    description: 'Apni table par full thandi Pepsi bottle bilkul muft mangwayein.',
+    pointsCost: 1800,
+    discountLabel: 'Qeemat Rs. 120',
+    image: IMAGE_ASSETS.pepsi,
+  },
+  {
+    id: 'free-pao-kabab',
+    title: 'Pao Kabab Free',
+    description: 'Hamara mashhoor Pao Kabab bilkul free — counter par coupon code dikhayein.',
+    pointsCost: 2500,
+    discountLabel: 'Qeemat Rs. 350',
+    image: IMAGE_ASSETS.paoKabab,
+  },
+];
+
+export const TABLE_OPTIONS = [
+  'Table 1',
+  'Table 2',
+  'Table 3',
+  'Table 4',
+  'Table 5',
+  'Table 6',
+  'Table 7',
+  'Table 8',
+  'Family Booth 1',
+  'Family Booth 2',
+  'Outdoor 1',
+  'Outdoor 2',
+  'Takeaway Counter',
+];

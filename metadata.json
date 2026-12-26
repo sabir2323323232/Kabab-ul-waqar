@@ -1,0 +1,6 @@
+{
+  "name": "Kabab ul Waqar",
+  "description": "Real-time table ordering, custom kabab orders, bill mangwao requests, 4-player online car race rooms, aur 1000+ points rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
