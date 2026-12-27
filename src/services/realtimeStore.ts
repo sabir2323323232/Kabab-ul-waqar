@@ -6,9 +6,14 @@ import {
   update,
   remove,
   get,
-  onDisconnect,
 } from 'firebase/database';
-import { getRealtimeDb } from '../firebase/config';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import { getFirebaseAuth, getRealtimeDb } from '../firebase/config';
 import { IMAGE_ASSETS, SEED_MENU_ITEMS } from '../data/seedMenu';
 import {
   BillRequest,
@@ -105,11 +110,36 @@ export function saveLocalProfile(profile: CustomerProfile): void {
 
 export function logoutLocalCustomer(): void {
   try {
+    signOut(getFirebaseAuth()).catch(() => {});
     localStorage.removeItem(LS_KEYS.profile);
     const freshDevice = `cust_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     writeLS(LS_KEYS.deviceId, freshDevice);
   } catch {
     // ignore
+  }
+}
+
+function mapFirebaseAuthError(err: unknown): string {
+  const code = typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'Ye email pehle se register hai! Upar "Login Karo" tab se Email aur Password daal kar login karein.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Email ya Password ghalat hai. Dobara check karein.';
+    case 'auth/weak-password':
+      return 'Password kam az kam 6 characters ka rakhein.';
+    case 'auth/invalid-email':
+      return 'Sahi email address likhein.';
+    case 'auth/too-many-requests':
+      return 'Bohat zyada koshishein ho gayin. Thori dair baad try karein.';
+    case 'auth/operation-not-allowed':
+      return 'Firebase Email/Password Auth enable nahi hai. Firebase Console mein Authentication -> Email/Password on karein.';
+    case 'auth/network-request-failed':
+      return 'Internet ya Firebase se connect nahi ho saka. Net check karein.';
+    default:
+      return 'Kuch masla aa gaya. Dobara koshish karein.';
   }
 }
 
@@ -318,17 +348,50 @@ export async function registerOrUpdateCustomer(input: {
   phone: string;
   email: string;
   city: string;
+  password?: string;
   preferredTable?: string;
-}): Promise<{ profile: CustomerProfile; synced: boolean; isNew: boolean }> {
+}): Promise<{ profile?: CustomerProfile; synced: boolean; isNew: boolean; error?: string }> {
   const existing = getSavedProfile();
-  const isNew = !existing && !input.id;
-  const id = input.id || existing?.id || getOrCreateCustomerId();
+  const cleanEmail = input.email.trim().toLowerCase();
+  const auth = getFirebaseAuth();
+  const db = getRealtimeDb();
 
+  // New account creation with real Firebase Auth Email + Password
+  if (!existing && !input.id && input.password) {
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, input.password);
+      const uid = cred.user.uid;
+      const profile: CustomerProfile = {
+        id: uid,
+        name: input.name.trim(),
+        phone: input.phone.trim(),
+        email: cleanEmail,
+        city: input.city.trim(),
+        preferredTable: input.preferredTable?.trim() || getSavedTable() || '',
+        points: REGISTER_BONUS_POINTS,
+        totalOrders: 0,
+        totalSpent: 0,
+        registeredAt: Date.now(),
+      };
+      const { id: _ignore, ...rest } = profile;
+      await update(ref(db, `users/${uid}`), {
+        ...rest,
+        createdAt: profile.registeredAt,
+      });
+      saveLocalProfile(profile);
+      return { profile, synced: true, isNew: true };
+    } catch (err) {
+      return { synced: false, isNew: false, error: mapFirebaseAuthError(err) };
+    }
+  }
+
+  // Profile update for already signed-in customer
+  const uid = auth.currentUser?.uid || input.id || existing?.id || getOrCreateCustomerId();
   const profile: CustomerProfile = {
-    id,
+    id: uid,
     name: input.name.trim(),
     phone: input.phone.trim(),
-    email: input.email.trim(),
+    email: cleanEmail || existing?.email || '',
     city: input.city.trim(),
     preferredTable: input.preferredTable?.trim() || existing?.preferredTable || getSavedTable() || '',
     points: existing ? existing.points ?? 0 : REGISTER_BONUS_POINTS,
@@ -340,64 +403,49 @@ export async function registerOrUpdateCustomer(input: {
   saveLocalProfile(profile);
 
   try {
-    const db = getRealtimeDb();
-    const { id: userId, ...rest } = profile;
-    await set(ref(db, `users/${userId}`), rest);
-    return { profile, synced: true, isNew };
+    const { id: _ignore, ...rest } = profile;
+    await update(ref(db, `users/${uid}`), rest);
+    return { profile, synced: true, isNew: !existing };
   } catch {
-    return { profile, synced: false, isNew };
+    return { profile, synced: false, isNew: !existing };
   }
 }
 
-export async function loginCustomerByIdentifier(
-  identifier: string
+export async function loginCustomerWithEmailPassword(
+  email: string,
+  password: string
 ): Promise<{ profile: CustomerProfile | null; error?: string }> {
-  const clean = identifier.trim().toLowerCase();
-  const phoneDigits = normalizePhoneKey(identifier);
-  if (!clean) {
-    return { profile: null, error: 'Apna registered phone number ya email likhein.' };
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !password) {
+    return { profile: null, error: 'Apna Email aur Password dono likhein.' };
   }
 
   try {
+    const auth = getFirebaseAuth();
+    const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+    const uid = cred.user.uid;
     const db = getRealtimeDb();
-    const snap = await get(ref(db, 'users'));
-    if (!snap.exists()) {
-      return { profile: null, error: 'Abhi koi user register nahi mila.' };
-    }
-    const val = snap.val() as Record<string, Partial<CustomerProfile>>;
-    for (const [id, raw] of Object.entries(val)) {
-      if (!raw || typeof raw !== 'object') continue;
-      const emailMatch = typeof raw.email === 'string' && raw.email.trim().toLowerCase() === clean;
-      const phoneMatch =
-        phoneDigits.length >= 7 &&
-        typeof raw.phone === 'string' &&
-        normalizePhoneKey(raw.phone) === phoneDigits;
+    const snap = await get(ref(db, `users/${uid}`));
+    const raw = (snap.exists() ? snap.val() : {}) as Partial<CustomerProfile>;
 
-      if (emailMatch || phoneMatch) {
-        const found: CustomerProfile = {
-          id,
-          name: raw.name || 'Customer',
-          phone: raw.phone || '',
-          email: raw.email || '',
-          city: raw.city || '',
-          preferredTable: raw.preferredTable || '',
-          points: typeof raw.points === 'number' ? raw.points : 0,
-          totalOrders: typeof raw.totalOrders === 'number' ? raw.totalOrders : 0,
-          totalSpent: typeof raw.totalSpent === 'number' ? raw.totalSpent : 0,
-          registeredAt: typeof raw.registeredAt === 'number' ? raw.registeredAt : Date.now(),
-        };
-        saveLocalProfile(found);
-        return { profile: found };
-      }
-    }
-    return {
-      profile: null,
-      error: 'Is number ya email se koi account nahi mila. Pehle Register karein.',
+    const found: CustomerProfile = {
+      id: uid,
+      name: raw.name || cred.user.displayName || cleanEmail.split('@')[0],
+      phone: raw.phone || '',
+      email: raw.email || cred.user.email || cleanEmail,
+      city: raw.city || '',
+      preferredTable: raw.preferredTable || '',
+      points: typeof raw.points === 'number' ? raw.points : 0,
+      totalOrders: typeof raw.totalOrders === 'number' ? raw.totalOrders : 0,
+      totalSpent: typeof raw.totalSpent === 'number' ? raw.totalSpent : 0,
+      registeredAt: typeof raw.registeredAt === 'number' ? raw.registeredAt : Date.now(),
     };
-  } catch {
+    saveLocalProfile(found);
+    return { profile: found };
+  } catch (err) {
     return {
       profile: null,
-      error: 'Internet ya Firebase se connect nahi ho saka. Dobara koshish karein.',
+      error: mapFirebaseAuthError(err),
     };
   }
 }
@@ -442,25 +490,57 @@ export function subscribeCurrentCustomer(
 ): () => void {
   const saved = getSavedProfile();
   cb(saved);
+  let unsubDb: (() => void) | null = null;
+  let unsubAuth: (() => void) | null = null;
+
+  const attachDb = (uid: string) => {
+    if (unsubDb) unsubDb();
+    try {
+      const db = getRealtimeDb();
+      unsubDb = onValue(
+        ref(db, `users/${uid}`),
+        (snap) => {
+          if (snap.exists()) {
+            const raw = snap.val() as Partial<CustomerProfile>;
+            const merged: CustomerProfile = {
+              id: uid,
+              name: raw.name || saved?.name || 'Customer',
+              phone: raw.phone || '',
+              email: raw.email || '',
+              city: raw.city || '',
+              preferredTable: raw.preferredTable || '',
+              points: typeof raw.points === 'number' ? raw.points : 0,
+              totalOrders: typeof raw.totalOrders === 'number' ? raw.totalOrders : 0,
+              totalSpent: typeof raw.totalSpent === 'number' ? raw.totalSpent : 0,
+              registeredAt: typeof raw.registeredAt === 'number' ? raw.registeredAt : Date.now(),
+            };
+            saveLocalProfile(merged);
+            cb(merged);
+          }
+        },
+        () => cb(getSavedProfile())
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  attachDb(customerId);
+
   try {
-    const db = getRealtimeDb();
-    return onValue(
-      ref(db, `users/${customerId}`),
-      (snap) => {
-        if (snap.exists()) {
-          const merged: CustomerProfile = {
-            ...(snap.val() as Omit<CustomerProfile, 'id'>),
-            id: customerId,
-          };
-          saveLocalProfile(merged);
-          cb(merged);
-        }
-      },
-      () => cb(getSavedProfile())
-    );
+    unsubAuth = onAuthStateChanged(getFirebaseAuth(), (user) => {
+      if (user?.uid) {
+        attachDb(user.uid);
+      }
+    });
   } catch {
-    return () => {};
+    // ignore
   }
+
+  return () => {
+    if (unsubDb) unsubDb();
+    if (unsubAuth) unsubAuth();
+  };
 }
 
 // ============ PERMANENT ORDERS (SAVED IN FIREBASE) ============
@@ -727,7 +807,6 @@ export async function createRaceRoom(input: {
     const newRef = push(ref(db, 'raceRooms'));
     await set(newRef, roomData);
     const id = newRef.key || tempId;
-    onDisconnect(ref(db, `raceRooms/${id}/players/${input.playerId}`)).remove().catch(() => {});
     return { id, ...roomData };
   } catch {
     const room = { id: tempId, ...roomData };
@@ -767,7 +846,6 @@ export async function joinRaceRoom(input: {
     const db = getRealtimeDb();
     const pRef = ref(db, `raceRooms/${input.room.id}/players/${input.playerId}`);
     await set(pRef, playerData);
-    onDisconnect(pRef).remove().catch(() => {});
 
     // Check if room just reached 4 players -> auto start countdown!
     const roomSnap = await get(ref(db, `raceRooms/${input.room.id}/players`));
@@ -924,7 +1002,6 @@ export async function createBumperRoom(input: {
     const newRef = push(ref(db, 'bumperRooms'));
     await set(newRef, roomData);
     const id = newRef.key || tempId;
-    onDisconnect(ref(db, `bumperRooms/${id}/players/${input.playerId}`)).remove().catch(() => {});
     return { id, ...roomData };
   } catch {
     return { id: tempId, ...roomData };
@@ -968,7 +1045,6 @@ export async function joinBumperRoom(input: {
     const db = getRealtimeDb();
     const pRef = ref(db, `bumperRooms/${input.room.id}/players/${input.playerId}`);
     await set(pRef, carData);
-    onDisconnect(pRef).remove().catch(() => {});
 
     const snap = await get(ref(db, `bumperRooms/${input.room.id}/players`));
     const newCount = snap.exists() ? Object.keys(snap.val()).length : count + 1;
@@ -1167,7 +1243,6 @@ export async function createCarromRoom(input: {
     const newRef = push(ref(db, 'carromRooms'));
     await set(newRef, roomData);
     const id = newRef.key || tempId;
-    onDisconnect(ref(db, `carromRooms/${id}/players/${input.playerId}`)).remove().catch(() => {});
     return { id, ...roomData };
   } catch {
     return { id: tempId, ...roomData };
@@ -1208,7 +1283,6 @@ export async function joinCarromRoom(input: {
       score: 0,
       joinedAt: Date.now(),
     });
-    onDisconnect(pRef).remove().catch(() => {});
 
     const snap = await get(ref(db, `carromRooms/${input.room.id}/players`));
     const newCount = snap.exists() ? Object.keys(snap.val()).length : count + 1;

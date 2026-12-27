@@ -25,7 +25,7 @@ export interface SpawnPoint {
 
 export function getBumperSpawn(slot: number): SpawnPoint {
   const angle = (slot * Math.PI) / 2 + Math.PI / 4;
-  const dist = 165;
+  const dist = 120;
   return {
     x: Math.cos(angle) * dist,
     y: Math.sin(angle) * dist,

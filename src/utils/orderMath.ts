@@ -53,6 +53,8 @@ export function validateRegistration(input: {
   phone: string;
   email: string;
   city: string;
+  password?: string;
+  requirePassword?: boolean;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
   if (input.name.trim().length < 2) {
@@ -69,7 +71,24 @@ export function validateRegistration(input: {
   if (input.city.trim().length < 2) {
     errors.city = 'Apne sheher ka name likhein.';
   }
+  if (input.requirePassword) {
+    const pass = (input.password || '').trim();
+    if (pass.length < 6) {
+      errors.password = 'Password kam az kam 6 characters ka hona chahiye.';
+    }
+  }
   return errors;
+}
+
+export function validateLogin(email: string, password: string): string | null {
+  const emailTrim = email.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
+    return 'Sahi email address likhein.';
+  }
+  if (!password || password.length < 6) {
+    return 'Apna password likhein (kam az kam 6 characters).';
+  }
+  return null;
 }
 
 export function canRedeemVoucher(points: number, cost: number): boolean {

@@ -1,4 +1,5 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, type Auth } from 'firebase/auth';
 import { getDatabase, type Database } from 'firebase/database';
 
 export const firebaseConfig = {
@@ -14,6 +15,7 @@ export const firebaseConfig = {
 
 let appInstance: FirebaseApp | null = null;
 let dbInstance: Database | null = null;
+let authInstance: Auth | null = null;
 
 export function getFirebaseApp(): FirebaseApp {
   if (!appInstance) {
@@ -27,4 +29,11 @@ export function getRealtimeDb(): Database {
     dbInstance = getDatabase(getFirebaseApp());
   }
   return dbInstance;
+}
+
+export function getFirebaseAuth(): Auth {
+  if (!authInstance) {
+    authInstance = getAuth(getFirebaseApp());
+  }
+  return authInstance;
 }

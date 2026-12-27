@@ -130,6 +130,10 @@ export function BumperArenaGame({
   const finishedRef = useRef(false);
   const lastSyncRef = useRef(0);
   const lastMetaSyncRef = useRef(0);
+  const lastHudSyncRef = useRef(0);
+  const modeRef = useRef<'lobby' | 'room' | 'practice'>('lobby');
+  const activeRoomRef = useRef<BumperRoom | null>(null);
+  const pushFeedRef = useRef<(msg: string) => void>(() => {});
 
   // VFX refs
   const particlesRef = useRef<Particle[]>([]);
@@ -148,6 +152,12 @@ export function BumperArenaGame({
   const pushFeed = useCallback((msg: string) => {
     setFeed((prev) => [msg, ...prev].slice(0, 3));
   }, []);
+
+  useEffect(() => {
+    modeRef.current = mode;
+    activeRoomRef.current = activeRoom;
+    pushFeedRef.current = pushFeed;
+  }, [mode, activeRoom, pushFeed]);
 
   const startPracticeMatch = useCallback(() => {
     const myCar = createInitialBumperPlayer({
@@ -229,7 +239,9 @@ export function BumperArenaGame({
       const isHost = activeRoom.hostId === playerId;
       const incomingMap = activeRoom.players || {};
       const nextCars: BumperPlayer[] = [];
+      const seenIds = new Set<string>();
       for (const [id, data] of Object.entries(incomingMap)) {
+        seenIds.add(id);
         const local = carsRef.current.find((c) => c.id === id);
         if (id === playerId || (isHost && data.isBot)) {
           nextCars.push(local || { ...data, id });
@@ -241,6 +253,12 @@ export function BumperArenaGame({
             x: local ? local.x + (data.x - local.x) * 0.45 : data.x,
             y: local ? local.y + (data.y - local.y) * 0.45 : data.y,
           });
+        }
+      }
+      // Never drop local player or host-owned bots during a transient Firebase snapshot
+      for (const local of carsRef.current) {
+        if (!seenIds.has(local.id) && (local.id === playerId || (isHost && local.isBot))) {
+          nextCars.push(local);
         }
       }
       carsRef.current = nextCars;
@@ -318,10 +336,13 @@ export function BumperArenaGame({
     if (!isPlaying) return;
     let raf = 0;
     let lastTs = performance.now();
-    const isOnline = mode === 'room' && Boolean(activeRoom);
-    const isHost = !isOnline || activeRoom?.hostId === playerId;
 
     const loop = (nowTs: number) => {
+      const curMode = modeRef.current;
+      const curRoom = activeRoomRef.current;
+      const isOnline = curMode === 'room' && Boolean(curRoom);
+      const isHost = !isOnline || curRoom?.hostId === playerId;
+
       const dt = Math.min(0.04, Math.max(0.005, (nowTs - lastTs) / 1000));
       lastTs = nowTs;
       const nowMs = Date.now();
@@ -371,6 +392,7 @@ export function BumperArenaGame({
         }
         if (isHost && car.isBot) {
           const aiInput = computeBotInput(car, carsRef.current, powerUpsRef.current, arenaRadiusRef.current, nowMs);
+          if (elapsedSec < 1.5) aiInput.dash = false;
           return stepBumperCar(car, aiInput, dt, nowMs).car;
         }
         return car;
@@ -461,45 +483,48 @@ export function BumperArenaGame({
             const kIdx = cars.findIndex((x) => x.id === killerId);
             if (kIdx !== -1) {
               cars[kIdx] = { ...cars[kIdx], kos: cars[kIdx].kos + 1 };
-              pushFeed(`${cars[kIdx].name} ne ${c.name} ko bahar phenka!`);
+              pushFeedRef.current(`${cars[kIdx].name} ne ${c.name} ko bahar phenka!`);
             } else {
-              pushFeed(`${c.name} ring se bahar!`);
+              pushFeedRef.current(`${c.name} ring se bahar!`);
             }
           } else {
-            pushFeed(`${c.name} ring se bahar!`);
+            pushFeedRef.current(`${c.name} ring se bahar!`);
           }
         }
       }
 
       carsRef.current = cars;
 
-      // Update HUD
+      // Update HUD at ~10Hz so React never causes frame drops
       const me = cars.find((c) => c.id === playerId);
-      setHudAliveCount(cars.filter((c) => c.alive).length);
-      setHudRadiusPct(Math.round((arenaRadiusRef.current / BUMPER_ARENA_INITIAL_RADIUS) * 100));
-      if (me) {
-        setHudKos(me.kos);
-        const cdLeft = Math.max(0, (me.dashReadyAt ?? 0) - nowMs);
-        setHudDashReadyPct(Math.round((1 - cdLeft / BUMPER_DASH_COOLDOWN_MS) * 100));
-        if ((me.shieldUntil ?? 0) > nowMs) setActiveBuff('Shield');
-        else if ((me.turboUntil ?? 0) > nowMs) setActiveBuff('Turbo');
-        else if ((me.magnetUntil ?? 0) > nowMs) setActiveBuff('Pulse');
-        else setActiveBuff('');
+      if (nowMs - lastHudSyncRef.current > 100) {
+        lastHudSyncRef.current = nowMs;
+        setHudAliveCount(cars.filter((c) => c.alive).length);
+        setHudRadiusPct(Math.round((arenaRadiusRef.current / BUMPER_ARENA_INITIAL_RADIUS) * 100));
+        if (me) {
+          setHudKos(me.kos);
+          const cdLeft = Math.max(0, (me.dashReadyAt ?? 0) - nowMs);
+          setHudDashReadyPct(Math.round((1 - cdLeft / BUMPER_DASH_COOLDOWN_MS) * 100));
+          if ((me.shieldUntil ?? 0) > nowMs) setActiveBuff('Shield');
+          else if ((me.turboUntil ?? 0) > nowMs) setActiveBuff('Turbo');
+          else if ((me.magnetUntil ?? 0) > nowMs) setActiveBuff('Pulse');
+          else setActiveBuff('');
+        }
       }
 
       // Sync to Firebase if online
-      if (isOnline && activeRoom && nowMs - lastSyncRef.current > 95) {
+      if (isOnline && curRoom && nowMs - lastSyncRef.current > 110) {
         lastSyncRef.current = nowMs;
-        if (me) syncBumperPlayerState(activeRoom.id, me);
+        if (me) syncBumperPlayerState(curRoom.id, me);
         if (isHost) {
           for (const b of cars.filter((x) => x.isBot)) {
-            syncBumperPlayerState(activeRoom.id, b);
+            syncBumperPlayerState(curRoom.id, b);
           }
         }
       }
-      if (isOnline && activeRoom && isHost && nowMs - lastMetaSyncRef.current > 450) {
+      if (isOnline && curRoom && isHost && nowMs - lastMetaSyncRef.current > 500) {
         lastMetaSyncRef.current = nowMs;
-        syncBumperArenaMeta(activeRoom.id, arenaRadiusRef.current, powerUpsRef.current);
+        syncBumperArenaMeta(curRoom.id, arenaRadiusRef.current, powerUpsRef.current);
       }
 
       // Winner detection
@@ -513,9 +538,9 @@ export function BumperArenaGame({
           isBot: Boolean(winner.isBot),
         });
         document.body.dataset.state = 'bumper-finished';
-        if (isOnline && activeRoom) {
+        if (isOnline && curRoom) {
           finishBumperRoom({
-            roomId: activeRoom.id,
+            roomId: curRoom.id,
             winnerId: winner.id,
             winnerName: winner.name,
             isBot: winner.isBot,
@@ -802,7 +827,7 @@ export function BumperArenaGame({
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, mode, activeRoom, playerId, pushFeed]);
+  }, [isPlaying, playerId]);
 
   // Joystick handlers for touch devices
   const handleJoyStart = (e: React.PointerEvent<HTMLDivElement>) => {

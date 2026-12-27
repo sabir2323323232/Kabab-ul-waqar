@@ -102,6 +102,14 @@ export function CarromBoardGame({
   const shooterTeamRef = useRef<'white' | 'black'>('white');
   const shooterIdRef = useRef<string>(playerId);
   const boardGrainCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const shotRafRef = useRef<number | null>(null);
+  const modeRef = useRef<'lobby' | 'room' | 'practice'>('lobby');
+  const activeRoomRef = useRef<CarromRoom | null>(null);
+  const turnSeatRef = useRef(0);
+  const queenPendingRef = useRef<'white' | 'black' | null>(null);
+  const queenOwnerRef = useRef<'white' | 'black' | null>(null);
+  const myTeamRef = useRef<'white' | 'black'>('white');
+  const playerNameRef = useRef(playerName);
 
   useEffect(() => subscribeCarromRooms(setRooms), []);
 
@@ -116,6 +124,20 @@ export function CarromBoardGame({
   }, [mode, activeRoom, playerId]);
 
   const myTeam: 'white' | 'black' = mySeat % 2 === 0 ? 'white' : 'black';
+  useEffect(() => {
+    modeRef.current = mode;
+    activeRoomRef.current = activeRoom;
+    turnSeatRef.current = turnSeat;
+    queenPendingRef.current = queenPendingTeam;
+    queenOwnerRef.current = queenOwnerTeam;
+    myTeamRef.current = myTeam;
+    playerNameRef.current = playerName;
+  }, [mode, activeRoom, turnSeat, queenPendingTeam, queenOwnerTeam, myTeam, playerName]);
+
+  useEffect(() => () => {
+    if (shotRafRef.current) cancelAnimationFrame(shotRafRef.current);
+    if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
+  }, []);
   const currentTurnTeam: 'white' | 'black' = turnSeat % 2 === 0 ? 'white' : 'black';
   const isMyTurn =
     !winnerInfo &&
@@ -591,38 +613,47 @@ export function CarromBoardGame({
         drawFrame();
 
         if (!res.allStopped) {
-          raf = requestAnimationFrame(stepLoop);
+          shotRafRef.current = requestAnimationFrame(stepLoop);
           return;
         }
 
         // Shot complete — apply Carrom rules!
+        shotRafRef.current = null;
         animatingRef.current = false;
         setIsAnimating(false);
+
+        const curMode = modeRef.current;
+        const curRoom = activeRoomRef.current;
+        const curTurnSeat = turnSeatRef.current;
+        const curMyTeam = myTeamRef.current;
+        const curPlayerName = playerNameRef.current;
 
         const resolved = resolveCarromTurn({
           coins: coinsRef.current,
           pocketedIds: shotPocketedRef.current,
           shooterTeam: shooterTeamRef.current,
-          queenPendingTeam,
-          queenOwnerTeam,
+          queenPendingTeam: queenPendingRef.current,
+          queenOwnerTeam: queenOwnerRef.current,
         });
 
         coinsRef.current = resolved.coins;
         setQueenPendingTeam(resolved.queenPendingTeam);
         setQueenOwnerTeam(resolved.queenOwnerTeam);
+        queenPendingRef.current = resolved.queenPendingTeam;
+        queenOwnerRef.current = resolved.queenOwnerTeam;
         setScores(getCarromScores(resolved.coins, resolved.queenOwnerTeam));
         if (resolved.callout) showToast(resolved.callout);
 
-        const roomCapacity = mode === 'room' && activeRoom ? activeRoom.capacity : 2;
-        const nextSeat = resolved.keepTurn ? turnSeat : (turnSeat + 1) % roomCapacity;
+        const roomCapacity = curMode === 'room' && curRoom ? curRoom.capacity : 2;
+        const nextSeat = resolved.keepTurn ? curTurnSeat : (curTurnSeat + 1) % roomCapacity;
 
         if (resolved.winnerTeam) {
           const isMe =
-            mode === 'practice' ? resolved.winnerTeam === 'white' : resolved.winnerTeam === myTeam;
+            curMode === 'practice' ? resolved.winnerTeam === 'white' : resolved.winnerTeam === curMyTeam;
           const winnerName =
-            mode === 'practice'
+            curMode === 'practice'
               ? resolved.winnerTeam === 'white'
-                ? playerName
+                ? curPlayerName
                 : 'Ustad AI'
               : resolved.winnerTeam === 'white'
               ? 'White Team'
@@ -631,6 +662,7 @@ export function CarromBoardGame({
           playVictoryFanfare();
           document.body.dataset.state = 'carrom-finished';
         } else {
+          turnSeatRef.current = nextSeat;
           setTurnSeat(nextSeat);
           setSliderPos(0.5);
           placeStrikerOnBaseline(nextSeat, 0.5);
@@ -639,37 +671,25 @@ export function CarromBoardGame({
         drawFrame();
 
         // Shooter commits authoritative turn state in online mode
-        if (mode === 'room' && activeRoom && shooterIdRef.current === playerId) {
+        if (curMode === 'room' && curRoom && shooterIdRef.current === playerId) {
           commitCarromTurnState({
-            roomId: activeRoom.id,
+            roomId: curRoom.id,
             coins: resolved.coins,
             turnSeat: nextSeat,
             queenPendingTeam: resolved.queenPendingTeam,
             queenOwnerTeam: resolved.queenOwnerTeam,
             winnerTeam: resolved.winnerTeam,
             winnerName:
-              resolved.winnerTeam === myTeam ? playerName : resolved.winnerTeam ? 'Opponent' : undefined,
-            awardPlayerId: resolved.winnerTeam === myTeam ? playerId : undefined,
+              resolved.winnerTeam === curMyTeam ? curPlayerName : resolved.winnerTeam ? 'Opponent' : undefined,
+            awardPlayerId: resolved.winnerTeam === curMyTeam ? playerId : undefined,
           });
         }
       };
 
-      raf = requestAnimationFrame(stepLoop);
-      return () => cancelAnimationFrame(raf);
+      if (shotRafRef.current) cancelAnimationFrame(shotRafRef.current);
+      shotRafRef.current = requestAnimationFrame(stepLoop);
     },
-    [
-      activeRoom,
-      drawFrame,
-      mode,
-      myTeam,
-      placeStrikerOnBaseline,
-      playerId,
-      playerName,
-      queenOwnerTeam,
-      queenPendingTeam,
-      showToast,
-      turnSeat,
-    ]
+    [drawFrame, placeStrikerOnBaseline, playerId, showToast]
   );
 
   // Listen to online room updates & incoming rival shots
@@ -703,16 +723,21 @@ export function CarromBoardGame({
       return;
     }
 
-    if (!animatingRef.current) {
+    if (!animatingRef.current && !aimRef.current.active) {
       coinsRef.current = activeRoom.coins;
+      const seatChanged = activeRoom.turnSeat !== turnSeatRef.current;
+      turnSeatRef.current = activeRoom.turnSeat;
       setTurnSeat(activeRoom.turnSeat);
       setQueenPendingTeam(activeRoom.queenPendingTeam ?? null);
       setQueenOwnerTeam(activeRoom.queenOwnerTeam ?? null);
       setScores(getCarromScores(activeRoom.coins, activeRoom.queenOwnerTeam ?? null));
-      placeStrikerOnBaseline(activeRoom.turnSeat, sliderPos);
+      if (seatChanged) {
+        setSliderPos(0.5);
+        placeStrikerOnBaseline(activeRoom.turnSeat, 0.5);
+      }
       drawFrame();
     }
-  }, [activeRoom, mode, myTeam, playerId, winnerInfo, sliderPos, placeStrikerOnBaseline, drawFrame, launchShot]);
+  }, [activeRoom, mode, myTeam, playerId, winnerInfo, placeStrikerOnBaseline, drawFrame, launchShot]);
 
   // Smart AI turn in Practice mode
   useEffect(() => {
@@ -763,7 +788,7 @@ export function CarromBoardGame({
     unlockAudio();
     const pos = getBoardCoords(e);
     const st = strikerRef.current;
-    if (Math.hypot(pos.x - st.x, pos.y - st.y) <= CARROM_STRIKER_RADIUS * 2.15) {
+    if (Math.hypot(pos.x - st.x, pos.y - st.y) <= CARROM_STRIKER_RADIUS * 2.8) {
       e.currentTarget.setPointerCapture(e.pointerId);
       aimRef.current = { active: true, dragX: pos.x, dragY: pos.y };
       drawFrame();

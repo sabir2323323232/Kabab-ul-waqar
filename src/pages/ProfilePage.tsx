@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { CheckCircle2, LogOut } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, LogOut } from 'lucide-react';
 import { TopBar } from '../components/TopBar';
 import { BottomNav } from '../components/BottomNav';
 import { TABLE_OPTIONS } from '../data/seedMenu';
@@ -7,14 +7,19 @@ import {
   getOrCreateCustomerId,
   getSavedProfile,
   getSavedTable,
-  loginCustomerByIdentifier,
+  loginCustomerWithEmailPassword,
   logoutLocalCustomer,
   registerOrUpdateCustomer,
   subscribeCurrentCustomer,
   subscribeOrders,
 } from '../services/realtimeStore';
 import { CustomerProfile, Order } from '../types/models';
-import { formatCurrency, REGISTER_BONUS_POINTS, validateRegistration } from '../utils/orderMath';
+import {
+  formatCurrency,
+  REGISTER_BONUS_POINTS,
+  validateLogin,
+  validateRegistration,
+} from '../utils/orderMath';
 
 export function ProfilePage() {
   const [customerId, setCustomerId] = useState(() => getOrCreateCustomerId());
@@ -25,9 +30,14 @@ export function ProfilePage() {
   const [name, setName] = useState(profile?.name || '');
   const [phone, setPhone] = useState(profile?.phone || '');
   const [email, setEmail] = useState(profile?.email || '');
+  const [password, setPassword] = useState('');
   const [city, setCity] = useState(profile?.city || '');
   const [preferredTable, setPreferredTable] = useState(profile?.preferredTable || getSavedTable() || '');
-  const [loginInput, setLoginInput] = useState('');
+
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loginError, setLoginError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,6 +48,7 @@ export function ProfilePage() {
     const u2 = subscribeCurrentCustomer(customerId, (p) => {
       if (p) {
         setProfile(p);
+        setCustomerId(p.id);
         setName(p.name);
         setPhone(p.phone);
         setEmail(p.email);
@@ -60,25 +71,39 @@ export function ProfilePage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    const found = validateRegistration({ name, phone, email, city });
+    const found = validateRegistration({
+      name,
+      phone,
+      email,
+      city,
+      password,
+      requirePassword: !profile,
+    });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
     setSaving(true);
+    setSavedNotice(null);
     try {
-      const { profile: updated, isNew } = await registerOrUpdateCustomer({
+      const res = await registerOrUpdateCustomer({
         id: profile?.id,
         name,
         phone,
         email,
         city,
+        password: !profile ? password : undefined,
         preferredTable,
       });
-      setProfile(updated);
-      setCustomerId(updated.id);
+      if (!res.profile) {
+        setErrors({ form: res.error || 'Register nahi ho saka. Dobara koshish karein.' });
+        return;
+      }
+      setProfile(res.profile);
+      setCustomerId(res.profile.id);
+      setPassword('');
       setSavedNotice(
-        isNew
-          ? `Register ho gaya! Apko ${REGISTER_BONUS_POINTS} points mile. Ab baar baar register nahi karna parega.`
+        res.isNew
+          ? `Register ho gaya aur Firebase mein save ho gaya! Apko ${REGISTER_BONUS_POINTS} points mile.`
           : 'Apki profile update aur Firebase mein save ho gayi.'
       );
     } finally {
@@ -89,11 +114,17 @@ export function ProfilePage() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoginError(null);
+    const err = validateLogin(loginEmail, loginPassword);
+    if (err) {
+      setLoginError(err);
+      return;
+    }
+
     setSaving(true);
     try {
-      const res = await loginCustomerByIdentifier(loginInput);
+      const res = await loginCustomerWithEmailPassword(loginEmail, loginPassword);
       if (!res.profile) {
-        setLoginError(res.error || 'Account nahi mila.');
+        setLoginError(res.error || 'Email ya Password ghalat hai.');
         return;
       }
       setProfile(res.profile);
@@ -103,7 +134,8 @@ export function ProfilePage() {
       setEmail(res.profile.email);
       setCity(res.profile.city);
       setPreferredTable(res.profile.preferredTable || '');
-      setLoginInput('');
+      setLoginEmail('');
+      setLoginPassword('');
       setSavedNotice(`Khush Aamdeed ${res.profile.name}! Apka account aur points wapas aa gaye.`);
     } finally {
       setSaving(false);
@@ -117,9 +149,10 @@ export function ProfilePage() {
     setName('');
     setPhone('');
     setEmail('');
+    setPassword('');
     setCity('');
     setPreferredTable('');
-    setSavedNotice('Logout ho gaya. Dobara apne number ya email se login kar sakte hain.');
+    setSavedNotice('Logout ho gaya. Dobara apne email aur password se login kar sakte hain.');
   }
 
   return (
@@ -135,8 +168,8 @@ export function ProfilePage() {
             </h1>
             <p className="text-sm text-[#574F49] mt-1.5">
               {profile
-                ? 'Yahi name apke orders, bills aur Car Race game mein show hoga.'
-                : `Naya register karne par ${REGISTER_BONUS_POINTS} points milte hain — aur baad mein phone ya email se login kar sakte hain.`}
+                ? 'Yahi name apke orders, bills aur Game Zone mein real-time show hoga.'
+                : `Firebase mein email aur password se account banayein (+${REGISTER_BONUS_POINTS} points).`}
             </p>
           </div>
           {profile && (
@@ -189,7 +222,10 @@ export function ProfilePage() {
             <div className="grid grid-cols-2 gap-1 p-1 bg-[#EFECE6] rounded-lg max-w-xs">
               <button
                 type="button"
-                onClick={() => setAuthTab('register')}
+                onClick={() => {
+                  setAuthTab('register');
+                  setLoginError(null);
+                }}
                 className={`py-2 text-xs font-semibold rounded-md cursor-pointer ${
                   authTab === 'register' ? 'bg-white text-[#1A1715] shadow-xs' : 'text-[#574F49]'
                 }`}
@@ -198,7 +234,10 @@ export function ProfilePage() {
               </button>
               <button
                 type="button"
-                onClick={() => setAuthTab('login')}
+                onClick={() => {
+                  setAuthTab('login');
+                  setErrors({});
+                }}
                 className={`py-2 text-xs font-semibold rounded-md cursor-pointer ${
                   authTab === 'login' ? 'bg-white text-[#1A1715] shadow-xs' : 'text-[#574F49]'
                 }`}
@@ -211,18 +250,45 @@ export function ProfilePage() {
           {!profile && authTab === 'login' ? (
             <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div>
-                <label htmlFor="prof-login-id" className="block text-sm font-medium text-[#1A1715] mb-1">
-                  Apna Registered Mobile Number ya Email *
+                <label htmlFor="prof-login-email" className="block text-sm font-medium text-[#1A1715] mb-1">
+                  Email Address *
                 </label>
                 <input
-                  id="prof-login-id"
-                  type="text"
-                  value={loginInput}
-                  onChange={(e) => setLoginInput(e.target.value)}
-                  placeholder="0300-1234567 ya email@gmail.com"
+                  id="prof-login-email"
+                  type="email"
+                  autoComplete="email"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="email@gmail.com"
                   className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F5] border border-[#D6CFC5] rounded-lg focus:outline-none focus:border-[#B45309] focus:bg-white"
                 />
               </div>
+
+              <div>
+                <label htmlFor="prof-login-pass" className="block text-sm font-medium text-[#1A1715] mb-1">
+                  Password *
+                </label>
+                <div className="relative">
+                  <input
+                    id="prof-login-pass"
+                    type={showPass ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Apna password likhein"
+                    className="w-full px-3.5 py-2.5 pr-10 text-sm bg-[#FAF8F5] border border-[#D6CFC5] rounded-lg focus:outline-none focus:border-[#B45309] focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label="Password dikhayein ya chhupayein"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6A6159] hover:text-[#1A1715] cursor-pointer"
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
               {loginError && (
                 <p role="alert" className="text-xs font-medium text-[#B91C1C] bg-[#FEE2E2] px-3 py-2 rounded-lg">
                   {loginError}
@@ -233,7 +299,7 @@ export function ProfilePage() {
                 disabled={saving}
                 className="px-6 py-3 rounded-xl bg-[#1A1715] hover:bg-[#322C27] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
               >
-                {saving ? 'Dhoond Rahe...' : 'Login Karein'}
+                {saving ? 'Login ho raha...' : 'Login Karein'}
               </button>
             </form>
           ) : (
@@ -278,10 +344,12 @@ export function ProfilePage() {
                   <input
                     id="prof-email"
                     type="email"
+                    autoComplete="email"
+                    disabled={Boolean(profile)}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@gmail.com"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F5] border border-[#D6CFC5] rounded-lg focus:outline-none focus:border-[#B45309] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F5] border border-[#D6CFC5] rounded-lg focus:outline-none focus:border-[#B45309] focus:bg-white disabled:opacity-70"
                   />
                   {errors.email && <p className="text-xs text-[#B91C1C] mt-1">{errors.email}</p>}
                 </div>
@@ -302,6 +370,34 @@ export function ProfilePage() {
                 </div>
               </div>
 
+              {!profile && (
+                <div>
+                  <label htmlFor="prof-password" className="block text-sm font-medium text-[#1A1715] mb-1">
+                    Password * (kam az kam 6 characters)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="prof-password"
+                      type={showPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Apna password rakhein"
+                      className="w-full px-3.5 py-2.5 pr-10 text-sm bg-[#FAF8F5] border border-[#D6CFC5] rounded-lg focus:outline-none focus:border-[#B45309] focus:bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass((v) => !v)}
+                      aria-label="Password dikhayein ya chhupayein"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6A6159] hover:text-[#1A1715] cursor-pointer"
+                    >
+                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {errors.password && <p className="text-xs text-[#B91C1C] mt-1">{errors.password}</p>}
+                </div>
+              )}
+
               <div>
                 <label htmlFor="prof-table" className="block text-sm font-medium text-[#1A1715] mb-1">
                   Default Table Name (Optional)
@@ -321,6 +417,12 @@ export function ProfilePage() {
                   ))}
                 </datalist>
               </div>
+
+              {errors.form && (
+                <p role="alert" className="text-xs font-medium text-[#B91C1C] bg-[#FEE2E2] px-3 py-2 rounded-lg">
+                  {errors.form}
+                </p>
+              )}
 
               <button
                 type="submit"

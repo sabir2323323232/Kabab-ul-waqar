@@ -1,7 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Car, Crown, Flame, Gamepad2 } from 'lucide-react';
 import { ArcadeGameId } from '../types/models';
-import { getOrCreateCustomerId, getSavedProfile, getSavedTable } from '../services/realtimeStore';
+import {
+  getOrCreateCustomerId,
+  getSavedProfile,
+  getSavedTable,
+  subscribeCurrentCustomer,
+} from '../services/realtimeStore';
 import { BumperArenaGame } from '../components/BumperArenaGame';
 import { CarromBoardGame } from '../components/CarromBoardGame';
 import { HighwayRaceGame } from '../components/HighwayRaceGame';
@@ -54,12 +59,23 @@ const ARCADE_GAMES: {
 
 export function GamePage() {
   const savedProfile = useMemo(() => getSavedProfile(), []);
-  const [playerId] = useState(() => getOrCreateCustomerId());
+  const [playerId, setPlayerId] = useState(() => getOrCreateCustomerId());
   const [playerName, setPlayerName] = useState(() => savedProfile?.name || 'Guest Player');
   const [tableName, setTableName] = useState(() => savedProfile?.preferredTable || getSavedTable() || 'Table 1');
   const initialGame = useMemo(() => getInitialGame(), []);
   const [selectedGame, setSelectedGame] = useState<ArcadeGameId>(initialGame);
   const autoStart = useMemo(() => getAutoStart(), []);
+
+  useEffect(() => {
+    const unsub = subscribeCurrentCustomer(playerId, (p) => {
+      if (p) {
+        setPlayerId(p.id);
+        if (p.name) setPlayerName(p.name);
+        if (p.preferredTable) setTableName(p.preferredTable);
+      }
+    });
+    return () => unsub();
+  }, [playerId]);
 
   const handleIdentity = (name: string, table: string) => {
     setPlayerName(name);
