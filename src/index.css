@@ -88,12 +88,80 @@
   50% { transform: scale(1.03); opacity: 0.92; }
 }
 
+@keyframes emberDrift {
+  0% { transform: translateY(0px) translateX(0px) scale(1); opacity: 0; }
+  20% { opacity: 0.85; }
+  80% { opacity: 0.45; }
+  100% { transform: translateY(-90px) translateX(18px) scale(0.4); opacity: 0; }
+}
+
+@keyframes menuReveal {
+  0% { transform: translateY(20px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes flyCardBtoR {
+  0% { transform: translate(0px, 86px) scale(0.92) rotate(-8deg); opacity: 0; }
+  20% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate(118px, 0px) scale(0.84) rotate(16deg); opacity: 0; }
+}
+
+@keyframes flyCardRtoT {
+  0% { transform: translate(118px, 0px) scale(0.84) rotate(12deg); opacity: 0; }
+  20% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate(0px, -86px) scale(0.82) rotate(32deg); opacity: 0; }
+}
+
+@keyframes flyCardTtoL {
+  0% { transform: translate(0px, -86px) scale(0.82) rotate(-10deg); opacity: 0; }
+  20% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate(-118px, 0px) scale(0.84) rotate(-26deg); opacity: 0; }
+}
+
+@keyframes flyCardLtoB {
+  0% { transform: translate(-118px, 0px) scale(0.84) rotate(10deg); opacity: 0; }
+  20% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate(0px, 86px) scale(0.95) rotate(0deg); opacity: 0; }
+}
+
+@keyframes cardFlipReveal {
+  0% { transform: scale(0.86) rotateY(45deg); opacity: 0.65; }
+  100% { transform: scale(1) rotateY(0deg); opacity: 1; }
+}
+
+@keyframes claimBarDrain {
+  0% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
+}
+
+.animate-fly-b-r { animation: flyCardBtoR 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-fly-r-t { animation: flyCardRtoT 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-fly-t-l { animation: flyCardTtoL 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-fly-l-b { animation: flyCardLtoB 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-card-reveal { animation: cardFlipReveal 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-claim-drain {
+  transform-origin: left center;
+  animation: claimBarDrain 1.6s linear forwards;
+}
+
 .animate-grill-pop {
   animation: grillPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-fade-up {
   animation: fadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-menu-reveal {
+  animation: menuReveal 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ember-drift {
+  animation: emberDrift 4.8s ease-out infinite;
 }
 
 .animate-ember-glow {
@@ -105,7 +173,7 @@
 }
 
 .animate-ken-burns {
-  animation: kenBurnsSlow 14s ease-in-out infinite;
+  animation: kenBurnsSlow 16s ease-in-out infinite;
 }
 
 .animate-flame {
@@ -154,11 +222,19 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-grill-pop,
   .animate-fade-up,
+  .animate-menu-reveal,
+  .animate-ember-drift,
   .animate-ember-glow,
   .animate-float-slow,
   .animate-ken-burns,
   .animate-flame,
   .animate-race-pulse,
+  .animate-fly-b-r,
+  .animate-fly-r-t,
+  .animate-fly-t-l,
+  .animate-fly-l-b,
+  .animate-card-reveal,
+  .animate-claim-drain,
   .btn-sheen::after,
   .road-moving {
     animation: none !important;

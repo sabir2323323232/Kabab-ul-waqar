@@ -17,17 +17,14 @@ import { getFirebaseAuth, getRealtimeDb } from '../firebase/config';
 import { IMAGE_ASSETS, SEED_MENU_ITEMS } from '../data/seedMenu';
 import {
   BillRequest,
-  BumperPlayer,
-  BumperPowerUp,
-  BumperRoom,
-  CarromCoin,
-  CarromRoom,
-  CarromShotPayload,
   CustomerProfile,
+  KingCard,
+  KingCardRole,
+  KingPlayer,
+  KingRoom,
   MenuItem,
   Offer,
   Order,
-  RaceRoom,
   Redemption,
   SyncState,
 } from '../types/models';
@@ -38,22 +35,12 @@ import {
   REGISTER_BONUS_POINTS,
 } from '../utils/orderMath';
 import {
-  CAR_COLORS,
-  findNextOpenLane,
-  RACE_WIN_REWARD_POINTS,
-  ROOM_CAPACITY,
-  TRACK_LENGTH_METERS,
-} from '../game/raceRules';
-import {
-  BUMPER_ARENA_INITIAL_RADIUS,
-  BUMPER_ROOM_CAPACITY,
-  BUMPER_WIN_REWARD_POINTS,
-  createInitialBumperPlayer,
-} from '../game/bumperRules';
-import {
-  CARROM_WIN_REWARD_POINTS,
-  createInitialCarromCoins,
-} from '../game/carromRules';
+  dealBalancedHands,
+  findNextOpenSeat,
+  KING_BOT_PROFILES,
+  KING_ROOM_CAPACITY,
+  KING_WIN_REWARD_POINTS,
+} from '../game/kingGameRules';
 
 const LS_KEYS = {
   profile: 'kwq_profile_v1',
@@ -62,7 +49,6 @@ const LS_KEYS = {
   orders: 'kwq_orders_cache_v1',
   bills: 'kwq_bills_cache_v1',
   redemptions: 'kwq_redemptions_cache_v1',
-  raceRooms: 'kwq_race_rooms_v1',
   deviceId: 'kwq_device_id_v1',
 };
 
@@ -166,10 +152,10 @@ function resolveSmartFoodImage(id: string, name: string, rawImage: unknown): str
   const key = `${id} ${name}`.toLowerCase();
   if (key.includes('pao')) return IMAGE_ASSETS.paoKabab;
   if (key.includes('100')) return IMAGE_ASSETS.specialKabab;
-  if (key.includes('50')) return IMAGE_ASSETS.hero;
+  if (key.includes('50')) return IMAGE_ASSETS.kabab50;
   if (key.includes('raita') || key.includes('chutney') || key.includes('dahi')) return IMAGE_ASSETS.raita;
   if (key.includes('pepsi') || key.includes('cola') || key.includes('drink')) return IMAGE_ASSETS.pepsi;
-  if (key.includes('naan') || key.includes('roti')) return IMAGE_ASSETS.hero;
+  if (key.includes('naan') || key.includes('roti')) return IMAGE_ASSETS.naan;
   return IMAGE_ASSETS.singleKabab;
 }
 
@@ -734,426 +720,314 @@ export async function redeemRewardVoucher(input: {
   return { redemption, synced };
 }
 
-// ============ ONLINE 4-PLAYER CAR RACE ROOMS ============
+// ============ ONLINE KING POLICE CHOR GAL ROOMS (/kingGameRooms) ============
 
-export function subscribeRaceRooms(
-  cb: (rooms: RaceRoom[], sync: SyncState) => void
+const KING_SEAT_ACCENTS = ['#F59E0B', '#38BDF8', '#A78BFA', '#2DD4BF'];
+
+function buildHandsMapForPlayers(
+  players: Record<string, Omit<KingPlayer, 'id'>>
+): Record<string, KingCard[]> {
+  const dealt = dealBalancedHands();
+  const hands: Record<string, KingCard[]> = {};
+  const entries = Object.entries(players).sort((a, b) => a[1].seat - b[1].seat);
+  entries.forEach(([playerId, player], idx) => {
+    const slot = player.seat >= 0 && player.seat < KING_ROOM_CAPACITY ? player.seat : idx;
+    hands[playerId] = dealt[slot] || dealt[idx];
+  });
+  return hands;
+}
+
+export function subscribeKingRooms(
+  cb: (rooms: KingRoom[], sync: SyncState) => void
 ): () => void {
-  const cached = readLS<RaceRoom[]>(LS_KEYS.raceRooms, []);
-  cb(cached, 'connecting');
+  cb([], 'connecting');
   try {
     const db = getRealtimeDb();
     return onValue(
-      ref(db, 'raceRooms'),
+      ref(db, 'kingGameRooms'),
       (snap) => {
         const val = snap.val();
         if (!val || typeof val !== 'object') {
-          writeLS(LS_KEYS.raceRooms, []);
           cb([], 'live');
           return;
         }
         const now = Date.now();
-        const list: RaceRoom[] = Object.entries(val as Record<string, Omit<RaceRoom, 'id'>>)
+        const list: KingRoom[] = Object.entries(val as Record<string, Omit<KingRoom, 'id'>>)
           .map(([id, room]) => ({
             ...room,
             id,
             players: room.players || {},
+            passes: room.passes || {},
+            hands: room.hands || {},
+            round: room.round || 1,
+            matchNumber: room.matchNumber || 1,
           }))
-          // Show rooms from the last 2 hours so lobby stays clean & fast
-          .filter((r) => now - (r.createdAt || 0) < 2 * 60 * 60 * 1000)
+          .filter((r) => {
+            const ageMs = now - (r.createdAt || 0);
+            if (ageMs > 2 * 60 * 60 * 1000) return false;
+            const humanPlayers = Object.values(r.players || {}).filter((p) => !p.isBot).length;
+            if (r.status === 'finished' && ageMs > 5 * 60 * 1000) return false;
+            if (humanPlayers === 0 && ageMs > 2 * 60 * 1000) return false;
+            return true;
+          })
           .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        writeLS(LS_KEYS.raceRooms, list);
         cb(list, 'live');
       },
-      () => cb(readLS<RaceRoom[]>(LS_KEYS.raceRooms, []), 'local-fallback')
+      () => cb([], 'local-fallback')
     );
   } catch {
-    cb(cached, 'local-fallback');
+    cb([], 'local-fallback');
     return () => {};
   }
 }
 
-export async function createRaceRoom(input: {
+export async function createKingRoom(input: {
   roomName: string;
   playerId: string;
   playerName: string;
   tableName: string;
-}): Promise<RaceRoom> {
+}): Promise<KingRoom> {
   const now = Date.now();
-  const safeName = input.roomName.trim() || `Room ${Math.floor((now % 900) + 100)}`;
-  const playerObj = {
-    name: input.playerName.trim() || 'Player',
-    tableName: input.tableName.trim() || 'Table 1',
-    lane: 0,
-    color: CAR_COLORS[0],
-    progress: 0,
-    speed: 0,
-    joinedAt: now,
-  };
-
-  const roomData: Omit<RaceRoom, 'id'> = {
+  const safeName = input.roomName.trim() || `Table ${Math.floor((now % 900) + 100)}`;
+  const hostName = input.playerName.trim() || 'Player';
+  const roomData: Omit<KingRoom, 'id'> = {
     name: safeName,
     status: 'waiting',
     createdAt: now,
-    createdBy: input.playerName.trim() || 'Player',
-    players: {
-      [input.playerId]: playerObj,
-    },
-  };
-
-  const tempId = `room_${now}_${Math.random().toString(36).slice(2, 5)}`;
-  try {
-    const db = getRealtimeDb();
-    const newRef = push(ref(db, 'raceRooms'));
-    await set(newRef, roomData);
-    const id = newRef.key || tempId;
-    return { id, ...roomData };
-  } catch {
-    const room = { id: tempId, ...roomData };
-    const cached = readLS<RaceRoom[]>(LS_KEYS.raceRooms, []);
-    writeLS(LS_KEYS.raceRooms, [room, ...cached]);
-    return room;
-  }
-}
-
-export async function joinRaceRoom(input: {
-  room: RaceRoom;
-  playerId: string;
-  playerName: string;
-  tableName: string;
-}): Promise<{ ok: boolean; error?: string }> {
-  const existing = input.room.players || {};
-  const count = Object.keys(existing).length;
-  if (!existing[input.playerId] && count >= ROOM_CAPACITY) {
-    return { ok: false, error: 'Ye room full ho chuka hai (4/4). Naya room banayein!' };
-  }
-  if (!existing[input.playerId] && input.room.status !== 'waiting') {
-    return { ok: false, error: 'Is room mein race shuru ho chuki hai. Doosra room join karein!' };
-  }
-
-  const lane = existing[input.playerId]?.lane ?? findNextOpenLane(input.room);
-  const playerData = {
-    name: input.playerName.trim() || 'Player',
-    tableName: input.tableName.trim() || 'Table 1',
-    lane,
-    color: CAR_COLORS[lane % CAR_COLORS.length],
-    progress: existing[input.playerId]?.progress ?? 0,
-    speed: existing[input.playerId]?.speed ?? 0,
-    joinedAt: existing[input.playerId]?.joinedAt ?? Date.now(),
-  };
-
-  try {
-    const db = getRealtimeDb();
-    const pRef = ref(db, `raceRooms/${input.room.id}/players/${input.playerId}`);
-    await set(pRef, playerData);
-
-    // Check if room just reached 4 players -> auto start countdown!
-    const roomSnap = await get(ref(db, `raceRooms/${input.room.id}/players`));
-    const newCount = roomSnap.exists() ? Object.keys(roomSnap.val()).length : count + 1;
-    if (newCount >= ROOM_CAPACITY && input.room.status === 'waiting') {
-      await update(ref(db, `raceRooms/${input.room.id}`), {
-        status: 'countdown',
-        countdownEndsAt: Date.now() + 3500,
-      });
-    }
-    return { ok: true };
-  } catch {
-    return { ok: true };
-  }
-}
-
-export async function leaveRaceRoom(roomId: string, playerId: string): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    await remove(ref(db, `raceRooms/${roomId}/players/${playerId}`));
-  } catch {
-    // ignore
-  }
-}
-
-export async function beginRaceIfReady(roomId: string): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    await update(ref(db, `raceRooms/${roomId}`), {
-      status: 'racing',
-      startedAt: Date.now(),
-    });
-  } catch {
-    // ignore
-  }
-}
-
-export async function updateRacerProgress(
-  roomId: string,
-  playerId: string,
-  progress: number,
-  speed: number
-): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    await update(ref(db, `raceRooms/${roomId}/players/${playerId}`), {
-      progress: Math.round(progress),
-      speed: Math.round(speed),
-    });
-  } catch {
-    // ignore
-  }
-}
-
-export async function finishRacePlayer(input: {
-  roomId: string;
-  playerId: string;
-  playerName: string;
-}): Promise<{ won: boolean }> {
-  const now = Date.now();
-  try {
-    const db = getRealtimeDb();
-    await update(ref(db, `raceRooms/${input.roomId}/players/${input.playerId}`), {
-      progress: TRACK_LENGTH_METERS,
-      speed: 0,
-      finishedAt: now,
-    });
-
-    const roomRef = ref(db, `raceRooms/${input.roomId}`);
-    const snap = await get(roomRef);
-    if (snap.exists()) {
-      const room = snap.val() as Partial<RaceRoom>;
-      if (!room.winnerId) {
-        await update(roomRef, {
-          winnerId: input.playerId,
-          winnerName: input.playerName,
-          status: 'finished',
-        });
-        await addCustomerPoints(input.playerId, RACE_WIN_REWARD_POINTS, 0, 0);
-        return { won: true };
-      }
-      return { won: room.winnerId === input.playerId };
-    }
-    return { won: false };
-  } catch {
-    return { won: false };
-  }
-}
-
-// ============ ONLINE BUMPER ARENA ROOMS (/bumperRooms) ============
-
-export function subscribeBumperRooms(
-  cb: (rooms: BumperRoom[]) => void
-): () => void {
-  try {
-    const db = getRealtimeDb();
-    return onValue(
-      ref(db, 'bumperRooms'),
-      (snap) => {
-        const val = snap.val();
-        if (!val || typeof val !== 'object') {
-          cb([]);
-          return;
-        }
-        const now = Date.now();
-        const list: BumperRoom[] = Object.entries(val as Record<string, Omit<BumperRoom, 'id'>>)
-          .map(([id, room]) => ({
-            ...room,
-            id,
-            players: room.players || {},
-            powerUps: room.powerUps || {},
-          }))
-          .filter((r) => now - (r.createdAt || 0) < 2 * 60 * 60 * 1000)
-          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        cb(list);
-      },
-      () => cb([])
-    );
-  } catch {
-    return () => {};
-  }
-}
-
-export async function createBumperRoom(input: {
-  roomName: string;
-  playerId: string;
-  playerName: string;
-  tableName: string;
-}): Promise<BumperRoom> {
-  const now = Date.now();
-  const initialCar = createInitialBumperPlayer({
-    id: input.playerId,
-    name: input.playerName.trim() || 'Player',
-    tableName: input.tableName.trim() || 'Table 1',
-    slot: 0,
-  });
-  const { id: _ignore, ...carData } = initialCar;
-
-  const roomData: Omit<BumperRoom, 'id'> = {
-    name: input.roomName.trim() || `Arena ${Math.floor((now % 900) + 100)}`,
-    status: 'waiting',
-    createdAt: now,
-    createdBy: carData.name,
+    createdBy: hostName,
     hostId: input.playerId,
-    arenaRadius: BUMPER_ARENA_INITIAL_RADIUS,
+    round: 1,
+    matchNumber: 1,
     players: {
-      [input.playerId]: carData,
+      [input.playerId]: {
+        name: hostName,
+        tableName: input.tableName.trim() || 'Table 1',
+        seat: 0,
+        accent: KING_SEAT_ACCENTS[0],
+        wins: 0,
+        joinedAt: now,
+      },
     },
   };
 
-  const tempId = `bump_${now}_${Math.random().toString(36).slice(2, 5)}`;
+  const tempId = `king_${now}_${Math.random().toString(36).slice(2, 5)}`;
   try {
     const db = getRealtimeDb();
-    const newRef = push(ref(db, 'bumperRooms'));
+    const newRef = push(ref(db, 'kingGameRooms'));
     await set(newRef, roomData);
-    const id = newRef.key || tempId;
-    return { id, ...roomData };
+    return { id: newRef.key || tempId, ...roomData };
   } catch {
     return { id: tempId, ...roomData };
   }
 }
 
-export async function joinBumperRoom(input: {
-  room: BumperRoom;
+export async function joinKingRoom(input: {
+  room: KingRoom;
   playerId: string;
   playerName: string;
   tableName: string;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; room?: KingRoom }> {
   const existing = input.room.players || {};
   const count = Object.keys(existing).length;
-  if (!existing[input.playerId] && count >= BUMPER_ROOM_CAPACITY) {
-    return { ok: false, error: 'Room full hai (4/4). Naya Arena banao!' };
+
+  if (existing[input.playerId]) {
+    return { ok: true, room: input.room };
   }
-  if (!existing[input.playerId] && input.room.status !== 'waiting') {
-    return { ok: false, error: 'Match shuru ho chuka hai. Doosra room join karein!' };
+  if (count >= KING_ROOM_CAPACITY) {
+    return { ok: false, error: 'Ye room full hai (4/4). Naya room banayein!' };
+  }
+  if (input.room.status !== 'waiting') {
+    return { ok: false, error: 'Is room mein game shuru ho chuka hai. Doosra room join karein!' };
   }
 
-  const usedSlots = new Set(Object.values(existing).map((p) => p.slot));
-  let slot = 0;
-  for (let i = 0; i < BUMPER_ROOM_CAPACITY; i++) {
-    if (!usedSlots.has(i)) {
-      slot = i;
-      break;
-    }
-  }
-  if (existing[input.playerId]) slot = existing[input.playerId].slot;
-
-  const car = createInitialBumperPlayer({
-    id: input.playerId,
+  const usedSeats = Object.values(existing).map((p) => p.seat);
+  const seat = findNextOpenSeat(usedSeats);
+  const playerData: Omit<KingPlayer, 'id'> = {
     name: input.playerName.trim() || 'Player',
     tableName: input.tableName.trim() || 'Table 1',
-    slot,
-  });
-  const { id: _ignore, ...carData } = car;
+    seat,
+    accent: KING_SEAT_ACCENTS[seat % KING_SEAT_ACCENTS.length],
+    wins: 0,
+    joinedAt: Date.now(),
+  };
+
+  const mergedPlayers = {
+    ...existing,
+    [input.playerId]: playerData,
+  };
 
   try {
     const db = getRealtimeDb();
-    const pRef = ref(db, `bumperRooms/${input.room.id}/players/${input.playerId}`);
-    await set(pRef, carData);
+    await set(ref(db, `kingGameRooms/${input.room.id}/players/${input.playerId}`), playerData);
 
-    const snap = await get(ref(db, `bumperRooms/${input.room.id}/players`));
-    const newCount = snap.exists() ? Object.keys(snap.val()).length : count + 1;
-    if (newCount >= BUMPER_ROOM_CAPACITY && input.room.status === 'waiting') {
-      await update(ref(db, `bumperRooms/${input.room.id}`), {
-        status: 'countdown',
-        countdownEndsAt: Date.now() + 3200,
+    const snap = await get(ref(db, `kingGameRooms/${input.room.id}/players`));
+    const latestPlayers = (snap.exists() ? snap.val() : mergedPlayers) as Record<
+      string,
+      Omit<KingPlayer, 'id'>
+    >;
+    if (Object.keys(latestPlayers).length >= KING_ROOM_CAPACITY) {
+      const hands = buildHandsMapForPlayers(latestPlayers);
+      await update(ref(db, `kingGameRooms/${input.room.id}`), {
+        status: 'playing',
+        round: 1,
+        hands,
+        passes: null,
+        winnerId: null,
+        winnerName: null,
+        winningRole: null,
+        rewardAwarded: false,
       });
     }
-    return { ok: true };
+    return {
+      ok: true,
+      room: {
+        ...input.room,
+        players: latestPlayers,
+      },
+    };
   } catch {
-    return { ok: true };
+    return { ok: false, error: 'Room join karne mein masla aaya. Dobara koshish karein.' };
   }
 }
 
-export async function startBumperRoomNow(roomId: string, fillBots: boolean, currentRoom: BumperRoom): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    const updates: Record<string, unknown> = {
-      status: 'playing',
-      startedAt: Date.now(),
-      arenaRadius: BUMPER_ARENA_INITIAL_RADIUS,
-    };
+export async function startKingRoomNow(
+  roomId: string,
+  currentRoom: KingRoom,
+  fillBots: boolean
+): Promise<KingRoom | null> {
+  const playersCopy: Record<string, Omit<KingPlayer, 'id'>> = { ...(currentRoom.players || {}) };
 
-    if (fillBots) {
-      const existing = currentRoom.players || {};
-      const usedSlots = new Set(Object.values(existing).map((p) => p.slot));
-      const botNames = ['Ustad Bot', 'Chacha Turbo', 'Speedy Khan', 'Tandoor Pro'];
-      for (let slot = 0; slot < BUMPER_ROOM_CAPACITY; slot++) {
-        if (!usedSlots.has(slot)) {
-          const botId = `bot_${slot}`;
-          const bot = createInitialBumperPlayer({
-            id: botId,
-            name: botNames[slot],
-            tableName: 'Bot',
-            slot,
-            isBot: true,
-          });
-          const { id: _ignore, ...botData } = bot;
-          updates[`players/${botId}`] = botData;
-        }
+  if (fillBots) {
+    const usedSeats = new Set(Object.values(playersCopy).map((p) => p.seat));
+    let botIdx = 0;
+    for (let seat = 0; seat < KING_ROOM_CAPACITY; seat++) {
+      if (!usedSeats.has(seat)) {
+        const botPreset = KING_BOT_PROFILES[botIdx % KING_BOT_PROFILES.length];
+        botIdx += 1;
+        const botId = `bot_seat_${seat}`;
+        playersCopy[botId] = {
+          name: botPreset.name,
+          tableName: 'Bot',
+          seat,
+          accent: botPreset.accent,
+          wins: 0,
+          joinedAt: Date.now(),
+          isBot: true,
+          botStyle: botPreset.style,
+        };
       }
     }
-
-    await update(ref(db, `bumperRooms/${roomId}`), updates);
-  } catch {
-    // ignore
   }
-}
 
-export async function syncBumperPlayerState(roomId: string, car: BumperPlayer): Promise<void> {
+  const hands = buildHandsMapForPlayers(playersCopy);
+  const patch = {
+    status: 'playing' as const,
+    round: 1,
+    hands,
+    passes: null,
+    lastTrace: null,
+    winnerId: null,
+    winnerName: null,
+    winningRole: null,
+    rewardAwarded: false,
+    players: playersCopy,
+  };
+
   try {
     const db = getRealtimeDb();
-    await update(ref(db, `bumperRooms/${roomId}/players/${car.id}`), {
-      x: Math.round(car.x),
-      y: Math.round(car.y),
-      vx: Math.round(car.vx),
-      vy: Math.round(car.vy),
-      angle: Number(car.angle.toFixed(2)),
-      alive: car.alive,
-      kos: car.kos,
-      shieldUntil: car.shieldUntil ?? 0,
-      turboUntil: car.turboUntil ?? 0,
-      magnetUntil: car.magnetUntil ?? 0,
-    });
+    await update(ref(db, `kingGameRooms/${roomId}`), patch);
+    return {
+      ...currentRoom,
+      ...patch,
+      passes: {},
+      lastTrace: [],
+      winnerId: undefined,
+      winnerName: undefined,
+      winningRole: undefined,
+      rewardAwarded: false,
+    };
   } catch {
-    // ignore
+    return null;
   }
 }
 
-export async function syncBumperArenaMeta(
+export async function submitKingPass(input: {
+  roomId: string;
+  playerId: string;
+  cardId: string;
+}): Promise<void> {
+  try {
+    const db = getRealtimeDb();
+    await set(
+      ref(db, `kingGameRooms/${input.roomId}/passes/${input.playerId}`),
+      input.cardId
+    );
+  } catch {
+    // ignore transient errors; retry allowed
+  }
+}
+
+export async function submitKingBotPasses(
   roomId: string,
-  arenaRadius: number,
-  powerUps: BumperPowerUp[]
+  botPasses: Record<string, string>
 ): Promise<void> {
+  if (Object.keys(botPasses).length === 0) return;
   try {
     const db = getRealtimeDb();
-    const map: Record<string, BumperPowerUp> = {};
-    for (const p of powerUps) map[p.id] = p;
-    await update(ref(db, `bumperRooms/${roomId}`), {
-      arenaRadius: Math.round(arenaRadius),
-      powerUps: map,
+    await update(ref(db, `kingGameRooms/${roomId}/passes`), botPasses);
+  } catch {
+    // ignore
+  }
+}
+
+export async function commitKingRoundAdvance(input: {
+  roomId: string;
+  nextRound: number;
+  nextHands: Record<string, KingCard[]>;
+  lastTrace: { seat: number; toSeat: number; cardId: string; role: KingCardRole }[];
+}): Promise<void> {
+  try {
+    const db = getRealtimeDb();
+    await update(ref(db, `kingGameRooms/${input.roomId}`), {
+      round: input.nextRound,
+      hands: input.nextHands,
+      passes: null,
+      lastTrace: input.lastTrace,
     });
   } catch {
     // ignore
   }
 }
 
-export async function finishBumperRoom(input: {
+export async function claimKingVictory(input: {
   roomId: string;
   winnerId: string;
   winnerName: string;
+  winningRole: KingCardRole;
   isBot?: boolean;
 }): Promise<boolean> {
   try {
     const db = getRealtimeDb();
-    const roomRef = ref(db, `bumperRooms/${input.roomId}`);
+    const roomRef = ref(db, `kingGameRooms/${input.roomId}`);
     const snap = await get(roomRef);
     if (!snap.exists()) return false;
-    const room = snap.val() as Partial<BumperRoom>;
-    if (room.winnerId) return room.winnerId === input.winnerId;
+    const room = snap.val() as Partial<KingRoom>;
+    if (room.winnerId) {
+      return room.winnerId === input.winnerId;
+    }
 
+    const currentWins = room.players?.[input.winnerId]?.wins || 0;
     await update(roomRef, {
       status: 'finished',
       winnerId: input.winnerId,
       winnerName: input.winnerName,
+      winningRole: input.winningRole,
+      rewardAwarded: !input.isBot,
+      [`players/${input.winnerId}/wins`]: currentWins + 1,
     });
+
     if (!input.isBot) {
-      await addCustomerPoints(input.winnerId, BUMPER_WIN_REWARD_POINTS, 0, 0);
+      await addCustomerPoints(input.winnerId, KING_WIN_REWARD_POINTS, 0, 0);
     }
     return true;
   } catch {
@@ -1161,203 +1035,35 @@ export async function finishBumperRoom(input: {
   }
 }
 
-export async function leaveBumperRoom(roomId: string, playerId: string): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    await remove(ref(db, `bumperRooms/${roomId}/players/${playerId}`));
-  } catch {
-    // ignore
-  }
-}
-
-// ============ ONLINE CARROM ROOMS (/carromRooms) ============
-
-export function subscribeCarromRooms(
-  cb: (rooms: CarromRoom[]) => void
-): () => void {
-  try {
-    const db = getRealtimeDb();
-    return onValue(
-      ref(db, 'carromRooms'),
-      (snap) => {
-        const val = snap.val();
-        if (!val || typeof val !== 'object') {
-          cb([]);
-          return;
-        }
-        const now = Date.now();
-        const list: CarromRoom[] = Object.entries(val as Record<string, Omit<CarromRoom, 'id'>>)
-          .map(([id, room]) => ({
-            ...room,
-            id,
-            players: room.players || {},
-            coins: Array.isArray(room.coins) ? room.coins : createInitialCarromCoins(),
-          }))
-          .filter((r) => now - (r.createdAt || 0) < 2 * 60 * 60 * 1000)
-          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        cb(list);
-      },
-      () => cb([])
-    );
-  } catch {
-    return () => {};
-  }
-}
-
-export async function createCarromRoom(input: {
-  roomName: string;
-  capacity: 2 | 4;
-  playerId: string;
-  playerName: string;
-  tableName: string;
-}): Promise<CarromRoom> {
-  const now = Date.now();
-  const roomData: Omit<CarromRoom, 'id'> = {
-    name: input.roomName.trim() || `Carrom ${Math.floor((now % 900) + 100)}`,
-    status: 'waiting',
-    capacity: input.capacity,
-    createdAt: now,
-    createdBy: input.playerName.trim() || 'Player',
-    hostId: input.playerId,
-    turnSeat: 0,
-    queenPendingTeam: null,
-    queenOwnerTeam: null,
-    coins: createInitialCarromCoins(),
-    lastShot: null,
-    shotSeq: 0,
-    players: {
-      [input.playerId]: {
-        name: input.playerName.trim() || 'Player',
-        tableName: input.tableName.trim() || 'Table 1',
-        seat: 0,
-        team: 'white',
-        score: 0,
-        joinedAt: now,
-      },
-    },
-  };
-
-  const tempId = `carrom_${now}_${Math.random().toString(36).slice(2, 5)}`;
-  try {
-    const db = getRealtimeDb();
-    const newRef = push(ref(db, 'carromRooms'));
-    await set(newRef, roomData);
-    const id = newRef.key || tempId;
-    return { id, ...roomData };
-  } catch {
-    return { id: tempId, ...roomData };
-  }
-}
-
-export async function joinCarromRoom(input: {
-  room: CarromRoom;
-  playerId: string;
-  playerName: string;
-  tableName: string;
-}): Promise<{ ok: boolean; error?: string }> {
-  const existing = input.room.players || {};
-  const count = Object.keys(existing).length;
-  if (!existing[input.playerId] && count >= input.room.capacity) {
-    return { ok: false, error: `Room full hai (${input.room.capacity}/${input.room.capacity}).` };
-  }
-
-  const usedSeats = new Set(Object.values(existing).map((p) => p.seat));
-  let seat = 0;
-  for (let i = 0; i < input.room.capacity; i++) {
-    if (!usedSeats.has(i)) {
-      seat = i;
-      break;
-    }
-  }
-  if (existing[input.playerId]) seat = existing[input.playerId].seat;
-  const team: 'white' | 'black' = seat % 2 === 0 ? 'white' : 'black';
-
-  try {
-    const db = getRealtimeDb();
-    const pRef = ref(db, `carromRooms/${input.room.id}/players/${input.playerId}`);
-    await set(pRef, {
-      name: input.playerName.trim() || 'Player',
-      tableName: input.tableName.trim() || 'Table 1',
-      seat,
-      team,
-      score: 0,
-      joinedAt: Date.now(),
-    });
-
-    const snap = await get(ref(db, `carromRooms/${input.room.id}/players`));
-    const newCount = snap.exists() ? Object.keys(snap.val()).length : count + 1;
-    if (newCount >= input.room.capacity && input.room.status === 'waiting') {
-      await update(ref(db, `carromRooms/${input.room.id}`), {
-        status: 'playing',
-      });
-    }
-    return { ok: true };
-  } catch {
-    return { ok: true };
-  }
-}
-
-export async function broadcastCarromShot(
+export async function startKingNextMatch(
   roomId: string,
-  shot: CarromShotPayload
+  currentRoom: KingRoom
 ): Promise<void> {
   try {
     const db = getRealtimeDb();
-    await update(ref(db, `carromRooms/${roomId}`), {
-      lastShot: shot,
-      shotSeq: shot.shotSeq,
+    const hands = buildHandsMapForPlayers(currentRoom.players || {});
+    await update(ref(db, `kingGameRooms/${roomId}`), {
+      status: 'playing',
+      round: 1,
+      matchNumber: (currentRoom.matchNumber || 1) + 1,
+      hands,
+      passes: null,
+      lastTrace: null,
+      winnerId: null,
+      winnerName: null,
+      winningRole: null,
+      rewardAwarded: false,
     });
   } catch {
     // ignore
   }
 }
 
-export async function commitCarromTurnState(input: {
-  roomId: string;
-  coins: CarromCoin[];
-  turnSeat: number;
-  queenPendingTeam: 'white' | 'black' | null;
-  queenOwnerTeam: 'white' | 'black' | null;
-  winnerTeam?: 'white' | 'black' | null;
-  winnerName?: string;
-  awardPlayerId?: string;
-}): Promise<void> {
+export async function leaveKingRoom(roomId: string, playerId: string): Promise<void> {
   try {
     const db = getRealtimeDb();
-    const payload: Record<string, unknown> = {
-      coins: input.coins.map((c) => ({
-        id: c.id,
-        color: c.color,
-        x: Number(c.x.toFixed(1)),
-        y: Number(c.y.toFixed(1)),
-        vx: 0,
-        vy: 0,
-        pocketed: c.pocketed,
-      })),
-      turnSeat: input.turnSeat,
-      queenPendingTeam: input.queenPendingTeam,
-      queenOwnerTeam: input.queenOwnerTeam,
-    };
-    if (input.winnerTeam) {
-      payload.status = 'finished';
-      payload.winnerTeam = input.winnerTeam;
-      payload.winnerName = input.winnerName || (input.winnerTeam === 'white' ? 'White Team' : 'Black Team');
-    }
-    await update(ref(db, `carromRooms/${input.roomId}`), payload);
-    if (input.winnerTeam && input.awardPlayerId) {
-      await addCustomerPoints(input.awardPlayerId, CARROM_WIN_REWARD_POINTS, 0, 0);
-    }
+    await remove(ref(db, `kingGameRooms/${roomId}/players/${playerId}`));
   } catch {
     // ignore
   }
 }
-
-export async function leaveCarromRoom(roomId: string, playerId: string): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    await remove(ref(db, `carromRooms/${roomId}/players/${playerId}`));
-  } catch {
-    // ignore
-  }
-}
-

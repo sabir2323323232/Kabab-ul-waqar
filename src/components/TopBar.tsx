@@ -14,7 +14,7 @@ interface TopBarProps {
 const NAV_ITEMS: Array<{ key: PageKey; label: string; href: string }> = [
   { key: 'home', label: 'Home', href: '/index.html' },
   { key: 'order', label: 'Apka Order', href: '/order.html' },
-  { key: 'game', label: 'Car Race', href: '/game.html' },
+  { key: 'game', label: 'Games', href: '/game.html' },
   { key: 'reward', label: 'Inamat', href: '/reward.html' },
   { key: 'profile', label: 'Profile', href: '/profile.html' },
 ];
@@ -23,7 +23,7 @@ export function TopBar({ activePage, profile, onOpenRegister, orderCount = 0 }: 
   const firstName = profile?.name ? profile.name.trim().split(/\s+/)[0] : '';
 
   return (
-    <header className="sticky top-0 z-30 bg-[#FAF8F5]/95 border-b border-[#E7E2DB] backdrop-blur-sm">
+    <header className="sticky top-0 z-30 bg-[#FAF8F5] border-b border-[#E7E2DB]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
         <a
           href="/index.html"
@@ -35,7 +35,7 @@ export function TopBar({ activePage, profile, onOpenRegister, orderCount = 0 }: 
 
         <nav
           aria-label="Main navigation"
-          className="hidden md:flex items-center gap-6 text-sm font-medium"
+          className="hidden md:flex items-center gap-7 text-sm font-medium"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activePage === item.key;
@@ -45,7 +45,7 @@ export function TopBar({ activePage, profile, onOpenRegister, orderCount = 0 }: 
                 href={item.href}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors duration-150 ${
                   isActive
-                    ? 'text-[#1A1715] border-[#B45309]'
+                    ? 'text-[#1A1715] border-[#B45309] font-semibold'
                     : 'text-[#574F49] border-transparent hover:text-[#1A1715] hover:border-[#D6CFC5]'
                 }`}
               >
@@ -69,14 +69,14 @@ export function TopBar({ activePage, profile, onOpenRegister, orderCount = 0 }: 
             <button
               type="button"
               onClick={onOpenRegister}
-              className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#B45309] rounded-lg hover:bg-[#92400E] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1A1715] hover:bg-[#B45309] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Register / Login
             </button>
           ) : (
             <a
               href="/profile.html"
-              className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#B45309] rounded-lg hover:bg-[#92400E] transition-colors whitespace-nowrap shrink-0"
+              className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1A1715] hover:bg-[#B45309] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Register / Login
             </a>

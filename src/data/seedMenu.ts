@@ -1,10 +1,14 @@
 import { MenuItem, RewardVoucher } from '../types/models';
 
 export const IMAGE_ASSETS = {
+  heroGrill: '/src/assets/images/hero_grill_flames_1798376006009.jpg',
   hero: '/src/assets/images/hero_kabab_platter_1798280080356.jpg',
+  storyFeast: '/src/assets/images/story_family_feast_1798376007300.jpg',
   paoKabab: '/src/assets/images/item_pao_kabab_1798280080179.jpg',
   singleKabab: '/src/assets/images/item_single_kabab_1798280080814.jpg',
+  kabab50: '/src/assets/images/item_tawa_50_kabab_1798376006310.jpg',
   specialKabab: '/src/assets/images/item_special_kabab_1798280081516.jpg',
+  naan: '/src/assets/images/item_tandoori_naan_1798376006266.jpg',
   raita: '/src/assets/images/item_raita_chutney_1798280080572.jpg',
   pepsi: '/src/assets/images/item_cold_pepsi_1798280080973.jpg',
 };
@@ -46,7 +50,7 @@ export const SEED_MENU_ITEMS: MenuItem[] = [
       'Rozmarra ka favourite garam 50 rupay wala tawa kabab, pao ya raita ke sath behtareen.',
     price: 50,
     category: 'Kababs',
-    image: IMAGE_ASSETS.hero,
+    image: IMAGE_ASSETS.kabab50,
     available: true,
     spiceLevel: 'Medium',
     servingNote: '1 hot piece · Quick bite',
@@ -81,6 +85,20 @@ export const SEED_MENU_ITEMS: MenuItem[] = [
     sortOrder: 5,
   },
   {
+    id: 'naan',
+    name: 'Fresh Tandoori Naan',
+    shortDesc: 'Tandoor se seedha nikla hua garam naram buttered naan.',
+    description:
+      'Garam tandoor se nikla hua khasta aur naram naan halka makhan aur taza dhaniye ke sath.',
+    price: 40,
+    category: 'Sides',
+    image: IMAGE_ASSETS.naan,
+    available: true,
+    spiceLevel: 'Mild',
+    servingNote: '1 garam naan',
+    sortOrder: 6,
+  },
+  {
     id: 'pepsi',
     name: 'Pepsi (Chilled)',
     shortDesc: 'Full thandi Pepsi bottle.',
@@ -92,7 +110,7 @@ export const SEED_MENU_ITEMS: MenuItem[] = [
     available: true,
     spiceLevel: 'Mild',
     servingNote: 'Full thandi bottle',
-    sortOrder: 6,
+    sortOrder: 7,
   },
 ];
 
@@ -111,7 +129,7 @@ export const REWARD_VOUCHERS: RewardVoucher[] = [
     description: '1000+ points ke baad 1 garma garam 50 wala kabab bilkul free.',
     pointsCost: 1200,
     discountLabel: 'Qeemat Rs. 50',
-    image: IMAGE_ASSETS.singleKabab,
+    image: IMAGE_ASSETS.kabab50,
   },
   {
     id: 'free-100-kabab',

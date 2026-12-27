@@ -101,141 +101,45 @@ export interface Redemption {
   createdAt: number;
 }
 
-export type RaceRoomStatus = 'waiting' | 'countdown' | 'racing' | 'finished';
-
-export interface RacePlayer {
-  id: string;
-  name: string;
-  tableName: string;
-  lane: number; // 0..3
-  color: string;
-  progress: number; // 0..1000 meters
-  speed: number;
-  joinedAt: number;
-  finishedAt?: number;
-  rank?: number;
-}
-
-export interface RaceRoom {
-  id: string;
-  name: string;
-  status: RaceRoomStatus;
-  createdAt: number;
-  createdBy: string;
-  countdownEndsAt?: number;
-  startedAt?: number;
-  winnerId?: string;
-  winnerName?: string;
-  rewardClaimed?: boolean;
-  players: Record<string, Omit<RacePlayer, 'id'>>;
-}
-
 export type SyncState = 'connecting' | 'live' | 'local-fallback';
 
-export type ArcadeGameId = 'bumper' | 'carrom' | 'race';
+export type KingCardRole = 'king' | 'police' | 'chor' | 'gal';
 
-export type BumperPowerType = 'shield' | 'turbo' | 'magnet';
-
-export interface BumperPowerUp {
+export interface KingCard {
   id: string;
-  type: BumperPowerType;
-  x: number;
-  y: number;
-  spawnedAt: number;
+  role: KingCardRole;
 }
 
-export interface BumperPlayer {
+export type KingRoomStatus = 'waiting' | 'playing' | 'finished';
+
+export interface KingPlayer {
   id: string;
   name: string;
   tableName: string;
-  slot: number; // 0..3
-  color: string;
+  seat: number; // 0..3 clockwise
   accent: string;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  alive: boolean;
-  eliminatedAt?: number;
-  kos: number;
-  shieldUntil?: number;
-  turboUntil?: number;
-  magnetUntil?: number;
-  dashReadyAt?: number;
+  wins: number;
   joinedAt: number;
   isBot?: boolean;
+  botStyle?: 'strategist' | 'rusher' | 'tracker';
 }
 
-export type BumperRoomStatus = 'waiting' | 'countdown' | 'playing' | 'finished';
-
-export interface BumperRoom {
+export interface KingRoom {
   id: string;
   name: string;
-  status: BumperRoomStatus;
+  status: KingRoomStatus;
   createdAt: number;
   createdBy: string;
   hostId: string;
-  countdownEndsAt?: number;
-  startedAt?: number;
-  arenaRadius: number;
+  round: number; // 1-based pass turn within the current match
+  matchNumber: number; // 1-based game number inside the room
+  hands?: Record<string, KingCard[]>; // playerId -> 4 cards
+  passes?: Record<string, string>; // playerId -> chosen cardId for current round
+  lastTrace?: { seat: number; toSeat: number; cardId: string; role: KingCardRole }[];
   winnerId?: string;
   winnerName?: string;
-  powerUps?: Record<string, BumperPowerUp>;
-  players: Record<string, Omit<BumperPlayer, 'id'>>;
-}
-
-export type CarromCoinColor = 'white' | 'black' | 'red';
-
-export interface CarromCoin {
-  id: string;
-  color: CarromCoinColor;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  pocketed: boolean;
-}
-
-export interface CarromPlayer {
-  id: string;
-  name: string;
-  tableName: string;
-  seat: number; // 0 (bottom), 1 (top), 2 (left), 3 (right)
-  team: 'white' | 'black';
-  score: number;
-  joinedAt: number;
-  isBot?: boolean;
-}
-
-export interface CarromShotPayload {
-  shotSeq: number;
-  byPlayerId: string;
-  strikerX: number;
-  strikerY: number;
-  vx: number;
-  vy: number;
-  firedAt: number;
-}
-
-export type CarromRoomStatus = 'waiting' | 'playing' | 'finished';
-
-export interface CarromRoom {
-  id: string;
-  name: string;
-  status: CarromRoomStatus;
-  capacity: 2 | 4;
-  createdAt: number;
-  createdBy: string;
-  hostId: string;
-  turnSeat: number;
-  queenPendingTeam?: 'white' | 'black' | null;
-  queenOwnerTeam?: 'white' | 'black' | null;
-  coins: CarromCoin[];
-  lastShot?: CarromShotPayload | null;
-  shotSeq: number;
-  winnerTeam?: 'white' | 'black';
-  winnerName?: string;
-  players: Record<string, Omit<CarromPlayer, 'id'>>;
+  winningRole?: KingCardRole;
+  rewardAwarded?: boolean;
+  players: Record<string, Omit<KingPlayer, 'id'>>;
 }
 

@@ -1,11 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ArrowRight, CheckCircle2, Car, ReceiptText, Flame } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Crown,
+  Flame,
+  Gamepad2,
+  Gift,
+  Plus,
+  ReceiptText,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { FoodImage } from './components/FoodImage';
 import { RegisterModal } from './components/RegisterModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { CustomOrderBuilder } from './components/CustomOrderBuilder';
+import { TypographicDeckHero } from './components/TypographicCard';
 import { IMAGE_ASSETS } from './data/seedMenu';
 import {
   getOrCreateCustomerId,
@@ -31,6 +42,14 @@ const CATEGORIES: Array<{ key: 'All' | MenuCategory; label: string }> = [
   { key: 'Kababs', label: 'Kabab' },
   { key: 'Sides', label: 'Raita & Naan' },
   { key: 'Drinks', label: 'Cold Drinks' },
+];
+
+const EMBER_SPARKS = [
+  { left: '14%', bottom: '18%', size: 'w-1.5 h-1.5', delay: '0s', dur: '4.6s' },
+  { left: '32%', bottom: '12%', size: 'w-1 h-1', delay: '1.1s', dur: '5.2s' },
+  { left: '54%', bottom: '20%', size: 'w-1.5 h-1.5', delay: '0.5s', dur: '4.2s' },
+  { left: '72%', bottom: '14%', size: 'w-1 h-1', delay: '2.0s', dur: '5.6s' },
+  { left: '84%', bottom: '22%', size: 'w-1.5 h-1.5', delay: '1.5s', dur: '4.9s' },
 ];
 
 export default function App() {
@@ -159,7 +178,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md bg-[#1A1715] text-white px-4 py-3.5 rounded-xl shadow-xl flex items-start gap-3 animate-grill-pop"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md bg-[#1A1715] text-white px-4 py-3.5 rounded-xl shadow-2xl border border-[#3E3127] flex items-start gap-3 animate-grill-pop"
         >
           <CheckCircle2 className="w-5 h-5 text-[#34D399] shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
@@ -177,25 +196,25 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 space-y-9">
-        {/* Top Bill Mangwao Strip (visible when customer has active saved orders) */}
-        {unpaidOrders.length > 0 && (
-          <section className="animate-fade-up animate-ember-glow bg-[#1A1715] text-white rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[#FCD34D]">
+      {/* Active Order / Bill Mangwao Strip (visible when customer has saved orders) */}
+      {unpaidOrders.length > 0 && (
+        <div className="bg-[#1A1715] border-b border-[#332720] text-white">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+              <span className="font-semibold text-[#FCD34D]">
                 {profile?.name || unpaidOrders[0]?.customerName} · {unpaidOrders[0]?.tableName}
-              </p>
-              <p className="text-sm sm:text-base font-semibold mt-0.5">
+              </span>
+              <span className="text-[#D6CFC5]">
                 {unpaidOrders.length} Order · Total:{' '}
-                <span className="font-mono text-[#FCD34D] tabular-nums">
+                <strong className="font-mono text-white tabular-nums">
                   {formatCurrency(currentBillTotal)}
-                </span>
-              </p>
+                </strong>
+              </span>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <a
                 href="/order.html"
-                className="px-4 py-2.5 rounded-xl bg-[#2C241E] hover:bg-[#3B3027] text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-transform active:scale-95"
+                className="px-4 py-2 rounded-lg bg-[#2C241E] hover:bg-[#3B3027] text-white text-xs font-semibold whitespace-nowrap transition-colors"
               >
                 Order Dekho
               </a>
@@ -203,9 +222,9 @@ export default function App() {
                 type="button"
                 disabled={Boolean(openBillRequest) || billLoading}
                 onClick={handleQuickBillMangwao}
-                className="btn-sheen px-4 py-2.5 rounded-xl bg-[#B45309] hover:bg-[#D97706] disabled:bg-[#1B6B4A] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-transform active:scale-95"
+                className="btn-sheen px-4 py-2 rounded-lg bg-[#B45309] hover:bg-[#D97706] disabled:bg-[#1B6B4A] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
               >
-                <ReceiptText className="w-4 h-4" />
+                <ReceiptText className="w-3.5 h-3.5" />
                 <span>
                   {openBillRequest
                     ? openBillRequest.status === 'sent'
@@ -217,150 +236,104 @@ export default function App() {
                 </span>
               </button>
             </div>
-          </section>
-        )}
-
-        {/* Top Dual Action Buttons (Directly below header / Register) */}
-        <section
-          aria-label="Quick actions"
-          className="animate-fade-up flex items-center justify-center sm:justify-start gap-3 sm:gap-4"
-        >
-          <a
-            href="#menu-grid"
-            className="btn-sheen flex-1 sm:flex-none px-6 py-3.5 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-md transition-all duration-200 hover:-translate-y-0.5 active:scale-95 whitespace-nowrap"
-          >
-            <span>Menu Dekho</span>
-            <ArrowRight className="w-4 h-4" />
-          </a>
-          <a
-            href="#custom-order"
-            className="flex-1 sm:flex-none px-6 py-3.5 rounded-xl bg-white border border-[#D6CFC5] hover:border-[#B45309] text-[#1A1715] text-sm font-semibold inline-flex items-center justify-center shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:scale-95 whitespace-nowrap"
-          >
-            Apna Order Banao
-          </a>
-        </section>
-
-        {/* Full-Width Live Admin Offer Showcase (NO game button attached) */}
-        <section
-          aria-label="Special Offer"
-          className="animate-fade-up [animation-delay:80ms] animate-ember-glow relative rounded-3xl overflow-hidden border border-[#E7E2DB] bg-[#1A1715] aspect-[16/9] sm:aspect-[21/9]"
-        >
-          <div className="w-full h-full overflow-hidden">
-            <FoodImage
-              src={activeOffer?.image || IMAGE_ASSETS.hero}
-              alt={activeOffer?.title || 'Kabab ul Waqar Special Offer'}
-              className="w-full h-full animate-ken-burns"
-            />
           </div>
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1A1715]/90 via-[#1A1715]/30 to-transparent" />
+        </div>
+      )}
 
-          {activeOffer ? (
-            <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-white">
-              <div className="max-w-xl animate-fade-up">
-                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FCD34D] tracking-wide">
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>{activeOffer.discountLabel || 'Special Offer'}</span>
-                </p>
-                <h2 className="font-display text-2xl sm:text-4xl font-bold mt-1 leading-tight">
-                  {activeOffer.title}
-                </h2>
-                {activeOffer.description && (
-                  <p className="text-xs sm:text-sm text-[#E7E2DB] mt-1.5 leading-relaxed">
-                    {activeOffer.description}
-                  </p>
-                )}
-              </div>
+      {/* Full-Bleed Charcoal Grill Restaurant Hero */}
+      <section className="relative bg-[#140F0C] overflow-hidden">
+        <div className="relative w-full min-h-[430px] sm:min-h-[500px] lg:min-h-[540px] flex items-end">
+          <img
+            src={IMAGE_ASSETS.heroGrill}
+            alt="Kabab ul Waqar live charcoal seekh kabab grill"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover object-center animate-ken-burns"
+          />
+          {/* Balanced warm espresso scrim so food shines AND typography stays razor-crisp */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#140F0C] via-[#140F0C]/55 to-[#140F0C]/25" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#140F0C]/80 via-[#140F0C]/35 to-transparent" />
 
-              <div className="flex items-center gap-4 shrink-0">
-                <div className="text-left sm:text-right">
-                  {activeOffer.oldPrice && (
-                    <p className="font-mono text-xs text-[#D6CFC5] line-through tabular-nums">
-                      {formatCurrency(activeOffer.oldPrice)}
-                    </p>
-                  )}
-                  {activeOffer.price > 0 && (
-                    <p className="font-mono text-2xl sm:text-3xl font-bold text-[#FCD34D] tabular-nums">
-                      {formatCurrency(activeOffer.price)}
-                    </p>
-                  )}
-                </div>
-                {activeOffer.price > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => openOfferOrder(activeOffer)}
-                    className="btn-sheen px-5 py-3 rounded-xl bg-[#B45309] hover:bg-[#D97706] text-white text-sm font-semibold cursor-pointer whitespace-nowrap transition-transform active:scale-95"
-                  >
-                    Order Karo
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 flex items-end justify-between text-white">
-              <div>
-                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FCD34D]">
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>Live Offer</span>
-                </p>
-                <h2 className="font-display text-xl sm:text-3xl font-bold mt-1">
-                  Khas Offer Jald Aa Rahi Hai
-                </h2>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Secondary Admin Offers (if more than 1 offer is posted in Firebase /offers) */}
-        {offers.length > 1 && (
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {offers.slice(1).map((offer, i) => (
-              <article
-                key={offer.id}
-                style={{ animationDelay: `${120 + i * 70}ms` }}
-                className="animate-fade-up bg-white border border-[#E7E2DB] rounded-2xl p-4 flex items-center gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all"
-              >
-                <div className="w-24 h-20 rounded-xl overflow-hidden shrink-0 bg-[#F1EDE7]">
-                  <FoodImage src={offer.image} alt={offer.title} className="w-full h-full" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[11px] font-semibold text-[#B45309]">
-                    {offer.discountLabel || 'Special Offer'}
-                  </p>
-                  <h3 className="font-display text-lg font-bold text-[#1A1715] truncate">{offer.title}</h3>
-                  {offer.description && (
-                    <p className="text-xs text-[#574F49] line-clamp-1">{offer.description}</p>
-                  )}
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <span className="font-mono text-sm font-bold text-[#1A1715] tabular-nums">
-                      {offer.price > 0 ? formatCurrency(offer.price) : ''}
-                    </span>
-                    {offer.price > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => openOfferOrder(offer)}
-                        className="text-xs font-semibold text-[#B45309] hover:underline cursor-pointer"
-                      >
-                        Order Karo
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
+          {/* Subtle rising charcoal embers */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            {EMBER_SPARKS.map((sp, i) => (
+              <span
+                key={i}
+                style={{
+                  left: sp.left,
+                  bottom: sp.bottom,
+                  animationDelay: sp.delay,
+                  animationDuration: sp.dur,
+                }}
+                className={`absolute ${sp.size} rounded-full bg-[#FBBF24] animate-ember-drift`}
+              />
             ))}
-          </section>
-        )}
+          </div>
 
-        {/* Live Menu Grid */}
-        <section id="menu-grid" aria-labelledby="menu-heading" className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E7E2DB] pb-4 animate-fade-up [animation-delay:140ms]">
-            <h2 id="menu-heading" className="font-display text-2xl sm:text-3xl font-bold text-[#1A1715]">
-              Aaj Ka Menu
-            </h2>
+          <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-16 pb-10 sm:pb-14">
+            <div className="max-w-2xl space-y-5 animate-fade-up">
+              <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] text-[#FCD34D]">
+                Koile Par Taaza Tayar · Kabab House
+              </p>
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.75rem] font-bold text-white leading-[1.06] tracking-tight [text-wrap:balance]">
+                Asli Koile Ke Kabab, Seedha Apki Table Par
+              </h1>
+              <p className="text-sm sm:text-base text-[#E7E2DB] max-w-xl leading-relaxed">
+                Garma garam seekh kabab, toasted Pao Kabab, tandoori naan aur thanda mint raita — table se seedha order karein aur har order par points jeetein.
+              </p>
+
+              {/* Top Dual Action Buttons (immediately reachable above the fold) */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <a
+                  href="#menu-grid"
+                  className="btn-sheen px-6 py-3.5 rounded-xl bg-[#B45309] hover:bg-[#D97706] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-black/30 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 whitespace-nowrap"
+                >
+                  <UtensilsCrossed className="w-4 h-4" />
+                  <span>Menu Dekho</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+                <a
+                  href="#custom-order"
+                  className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#FAF8F5] text-[#1A1715] text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-black/25 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 whitespace-nowrap"
+                >
+                  <span>Apna Order Banao</span>
+                </a>
+              </div>
+
+              {/* Clean unboxed metadata strip (zero pills) */}
+              <div className="pt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-[#D6CFC5]">
+                <span>Pao Kabab</span>
+                <span aria-hidden="true" className="text-[#F59E0B]">·</span>
+                <span>Seekh Kabab</span>
+                <span aria-hidden="true" className="text-[#F59E0B]">·</span>
+                <span>Tandoori Naan</span>
+                <span aria-hidden="true" className="text-[#F59E0B]">·</span>
+                <span className="text-[#FCD34D] font-medium">1000+ Points par Free Khana</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-12 sm:pt-16 pb-28 space-y-16 sm:space-y-20">
+        {/* Live Menu Grid (Photo-first 3-column restaurant showcase) */}
+        <section id="menu-grid" aria-labelledby="menu-heading" className="space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 border-b border-[#E7E2DB] pb-5 animate-fade-up">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B45309]">
+                Hamara Taaza Menu
+              </p>
+              <h2
+                id="menu-heading"
+                className="font-display text-3xl sm:text-4xl font-bold text-[#1A1715] mt-1 tracking-tight"
+              >
+                Aaj Ka Khaas Menu
+              </h2>
+            </div>
 
             <div
               role="tablist"
               aria-label="Category filter"
-              className="flex items-center gap-1 p-1 bg-[#EFECE6] rounded-lg overflow-x-auto max-w-full"
+              className="flex items-center gap-1 p-1 bg-[#EFECE6] rounded-xl overflow-x-auto max-w-full"
             >
               {CATEGORIES.map(({ key, label }) => {
                 const active = activeCategory === key;
@@ -371,9 +344,9 @@ export default function App() {
                     type="button"
                     aria-selected={active}
                     onClick={() => setActiveCategory(key)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer ${
                       active
-                        ? 'bg-white text-[#1A1715] shadow-xs scale-[1.02]'
+                        ? 'bg-white text-[#1A1715] shadow-xs'
                         : 'text-[#574F49] hover:text-[#1A1715]'
                     }`}
                   >
@@ -385,55 +358,213 @@ export default function App() {
           </div>
 
           {visibleMenu.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-2xl border border-[#E7E2DB]">
+            <div className="text-center py-14 bg-white rounded-2xl border border-[#E7E2DB]">
               <p className="text-sm text-[#574F49]">Is category mein abhi koi item nahi hai.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {visibleMenu.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  style={{ animationDelay: `${Math.min(idx * 65, 390)}ms` }}
-                  onClick={() => setSelectedItem(item)}
-                  className="animate-fade-up group text-left bg-white border border-[#E7E2DB] rounded-2xl overflow-hidden hover:-translate-y-1 hover:shadow-xl hover:border-[#D6B083] transition-all duration-200 flex flex-col cursor-pointer focus-visible:outline-2 focus-visible:outline-[#B45309]"
-                >
-                  <div className="aspect-[4/3] w-full bg-[#F1EDE7] overflow-hidden">
-                    <FoodImage
-                      src={item.image}
-                      alt={item.name}
-                      className="w-full h-full group-hover:scale-[1.07] transition-transform duration-500 ease-out"
-                    />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+              {visibleMenu.map((item, idx) => {
+                const isDesktopOrphan =
+                  visibleMenu.length > 1 &&
+                  visibleMenu.length % 3 === 1 &&
+                  idx === visibleMenu.length - 1;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    style={{ animationDelay: `${Math.min(idx * 65, 390)}ms` }}
+                    onClick={() => setSelectedItem(item)}
+                    className={`animate-menu-reveal group text-left bg-white border border-[#E7E2DB] rounded-2xl overflow-hidden hover:-translate-y-1.5 hover:shadow-xl hover:border-[#D6B083] transition-all duration-300 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-[#B45309] ${
+                      isDesktopOrphan
+                        ? 'flex flex-col lg:flex-row lg:col-span-3'
+                        : 'flex flex-col'
+                    }`}
+                  >
+                    <div
+                      className={`bg-[#F1EDE7] overflow-hidden relative shrink-0 ${
+                        isDesktopOrphan
+                          ? 'aspect-[4/3] w-full lg:w-[38%] lg:aspect-[16/10]'
+                          : 'aspect-[4/3] w-full'
+                      }`}
+                    >
+                      <FoodImage
+                        src={item.image}
+                        alt={item.name}
+                        className="w-full h-full group-hover:scale-[1.07] transition-transform duration-500 ease-out"
+                      />
+                      {!item.available && (
+                        <div className="absolute inset-0 bg-[#1A1715]/60 flex items-center justify-center">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-white bg-[#1A1715] px-3 py-1.5 rounded-lg">
+                            Abhi Khatam
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div
+                      className={`p-5 sm:p-6 flex-1 flex flex-col ${
+                        isDesktopOrphan ? 'lg:justify-center lg:p-8' : ''
+                      }`}
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A6F66]">
+                        {item.category}
+                        {item.spiceLevel ? ` · ${item.spiceLevel}` : ''}
+                      </p>
+                      <h3
+                        className={`font-display font-bold text-[#1A1715] mt-1.5 group-hover:text-[#B45309] transition-colors ${
+                          isDesktopOrphan ? 'text-xl lg:text-3xl' : 'text-xl'
+                        }`}
+                      >
+                        {item.name}
+                      </h3>
+                      <p
+                        className={`text-sm text-[#574F49] mt-1.5 line-clamp-2 leading-relaxed ${
+                          isDesktopOrphan ? 'lg:text-base lg:max-w-xl' : 'flex-1'
+                        }`}
+                      >
+                        {item.shortDesc}
+                      </p>
+                      <div className="mt-5 pt-4 border-t border-[#F1EDE7] flex items-center justify-between gap-2">
+                        <span className="font-mono text-lg font-bold text-[#1A1715] tabular-nums">
+                          {formatCurrency(item.price)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#B45309] group-hover:translate-x-0.5 transition-transform">
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{item.available ? 'Order Karo' : 'Unavailable'}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Live Admin Special Offer OR Atmospheric Restaurant Dining Showcase (NO game button attached) */}
+        <section aria-label="Special Offer" className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden bg-[#1A1715] text-white shadow-xl">
+            <div className="lg:col-span-7 relative min-h-[260px] sm:min-h-[340px] overflow-hidden">
+              <FoodImage
+                src={activeOffer?.image || IMAGE_ASSETS.storyFeast}
+                alt={activeOffer?.title || 'Kabab ul Waqar dining table spread'}
+                className="w-full h-full object-cover animate-ken-burns"
+              />
+            </div>
+
+            <div className="lg:col-span-5 p-7 sm:p-10 flex flex-col justify-center gap-5">
+              {activeOffer ? (
+                <>
+                  <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#FCD34D]">
+                    <Flame className="w-4 h-4" />
+                    <span>{activeOffer.discountLabel || 'Aaj Ki Khas Offer'}</span>
+                  </p>
+                  <h2 className="font-display text-3xl sm:text-4xl font-bold leading-tight [text-wrap:balance]">
+                    {activeOffer.title}
+                  </h2>
+                  {activeOffer.description && (
+                    <p className="text-sm text-[#D6CFC5] leading-relaxed">
+                      {activeOffer.description}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-4 pt-1">
+                    {activeOffer.oldPrice && (
+                      <span className="font-mono text-sm text-[#A89F96] line-through tabular-nums">
+                        {formatCurrency(activeOffer.oldPrice)}
+                      </span>
+                    )}
+                    {activeOffer.price > 0 && (
+                      <span className="font-mono text-3xl font-bold text-[#FCD34D] tabular-nums">
+                        {formatCurrency(activeOffer.price)}
+                      </span>
+                    )}
                   </div>
-                  <div className="p-5 flex-1 flex flex-col">
-                    <p className="text-xs text-[#6A6159]">
-                      {item.category}
-                      {item.spiceLevel ? ` · ${item.spiceLevel}` : ''}
-                      {!item.available ? ' · Khatam' : ''}
+                  {activeOffer.price > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openOfferOrder(activeOffer)}
+                      className="btn-sheen self-start px-6 py-3 rounded-xl bg-[#B45309] hover:bg-[#D97706] text-white text-sm font-semibold cursor-pointer whitespace-nowrap transition-transform active:scale-95"
+                    >
+                      Offer Order Karo
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#FCD34D]">
+                    <Flame className="w-4 h-4" />
+                    <span>Kabab ul Waqar</span>
+                  </p>
+                  <h2 className="font-display text-3xl sm:text-4xl font-bold leading-tight [text-wrap:balance]">
+                    Garam Koila, Asli Masala, Har Bite Yaadgar
+                  </h2>
+                  <p className="text-sm text-[#D6CFC5] leading-relaxed">
+                    Doston aur family ke sath baith kar taaza seekh kabab, buttered naan aur pudina raita ka lutf uthayein. Apna table order seedha yahan se bhejein — aur 1000+ points par free items hasil karein.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <a
+                      href="#custom-order"
+                      className="btn-sheen px-5 py-3 rounded-xl bg-[#B45309] hover:bg-[#D97706] text-white text-sm font-semibold whitespace-nowrap transition-colors"
+                    >
+                      Table Order Bhejo
+                    </a>
+                    <a
+                      href="/reward.html"
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#FCD34D] hover:text-white transition-colors"
+                    >
+                      <Gift className="w-4 h-4" />
+                      <span>Free Inamat Dekho</span>
+                    </a>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Secondary Admin Offers (if more than 1 offer is posted in Firebase /offers) */}
+          {offers.length > 1 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              {offers.slice(1).map((offer, i) => (
+                <article
+                  key={offer.id}
+                  style={{ animationDelay: `${100 + i * 70}ms` }}
+                  className="animate-fade-up bg-white border border-[#E7E2DB] rounded-2xl p-4 flex items-center gap-4 hover:-translate-y-0.5 hover:shadow-md transition-all"
+                >
+                  <div className="w-24 h-20 rounded-xl overflow-hidden shrink-0 bg-[#F1EDE7]">
+                    <FoodImage src={offer.image} alt={offer.title} className="w-full h-full" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
+                      {offer.discountLabel || 'Special Offer'}
                     </p>
-                    <h3 className="font-display text-lg font-bold text-[#1A1715] mt-1 group-hover:text-[#B45309] transition-colors">
-                      {item.name}
+                    <h3 className="font-display text-lg font-bold text-[#1A1715] truncate">
+                      {offer.title}
                     </h3>
-                    <p className="text-sm text-[#574F49] mt-1 line-clamp-2 flex-1">
-                      {item.shortDesc}
-                    </p>
-                    <div className="mt-4 pt-3 border-t border-[#F1EDE7] flex items-center justify-between gap-2">
-                      <span className="font-mono text-base font-semibold text-[#1A1715] tabular-nums">
-                        {formatCurrency(item.price)}
+                    {offer.description && (
+                      <p className="text-xs text-[#574F49] line-clamp-1">{offer.description}</p>
+                    )}
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-bold text-[#1A1715] tabular-nums">
+                        {offer.price > 0 ? formatCurrency(offer.price) : ''}
                       </span>
-                      <span className="text-xs font-semibold text-[#B45309] group-hover:translate-x-0.5 transition-transform">
-                        {item.available ? 'Order Karo →' : 'Abhi Khatam'}
-                      </span>
+                      {offer.price > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openOfferOrder(offer)}
+                          className="text-xs font-semibold text-[#B45309] hover:underline cursor-pointer"
+                        >
+                          Order Karo
+                        </button>
+                      )}
                     </div>
                   </div>
-                </button>
+                </article>
               ))}
             </div>
           )}
         </section>
 
         {/* Custom Order Builder */}
-        <div className="animate-fade-up [animation-delay:160ms]">
+        <div className="animate-fade-up">
           <CustomOrderBuilder
             menu={menu}
             profile={profile}
@@ -447,34 +578,92 @@ export default function App() {
           />
         </div>
 
-        {/* Dedicated Separate Game Button Section (Below Menu & Offer) */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <a
-            href="/game.html"
-            className="btn-sheen animate-ember-glow group bg-[#1A1715] text-white rounded-2xl p-6 sm:p-7 flex items-center justify-between gap-4 hover:bg-[#26211E] hover:-translate-y-1 transition-all duration-200"
-          >
+        {/* Dedicated Game Zone Showcase — Flagship King Police Chor Gal ONLY */}
+        <section aria-labelledby="game-zone-heading" className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#E7E2DB] pb-4">
             <div>
-              <p className="text-xs font-semibold text-[#FCD34D]">Bumper Arena · Carrom</p>
-              <h2 className="font-display text-2xl font-bold mt-1">Game Zone Khelo</h2>
-            </div>
-            <div className="w-14 h-14 rounded-2xl bg-[#B45309]/25 border border-[#F59E0B]/40 flex items-center justify-center shrink-0 animate-float-slow">
-              <Car className="w-8 h-8 text-[#F59E0B]" />
-            </div>
-          </a>
-
-          <a
-            href="/order.html"
-            className="group bg-white border border-[#E7E2DB] rounded-2xl p-6 sm:p-7 flex items-center justify-between gap-4 hover:border-[#B45309] hover:-translate-y-1 hover:shadow-lg transition-all duration-200"
-          >
-            <div>
-              <p className="text-xs font-semibold text-[#B45309]">Save Orders</p>
-              <h2 className="font-display text-2xl font-bold text-[#1A1715] mt-1">
-                Apka Order aur Bill
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B45309] flex items-center gap-1.5">
+                <Gamepad2 className="w-4 h-4" />
+                <span>Waiting Time Fun</span>
+              </p>
+              <h2
+                id="game-zone-heading"
+                className="font-display text-3xl font-bold text-[#1A1715] mt-1 tracking-tight"
+              >
+                King Police Chor Gal
               </h2>
             </div>
-            <div className="w-14 h-14 rounded-2xl bg-[#FEF3C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <ReceiptText className="w-8 h-8 text-[#B45309]" />
+            <a
+              href="/game.html"
+              className="text-sm font-semibold text-[#B45309] hover:text-[#92400E] inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <span>Game Lobby Kholo</span>
+              <ArrowRight className="w-4 h-4" />
+            </a>
+          </div>
+
+          <div className="group relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#0E2F23] text-white rounded-3xl overflow-hidden border border-[#245A44] shadow-lg hover:shadow-2xl transition-all duration-300">
+            <div className="lg:col-span-7 relative bg-[#0A2219]">
+              <TypographicDeckHero />
             </div>
+
+            <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-center gap-5 bg-[#0E2F23]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#FCD34D]">
+                <Crown className="w-4 h-4" />
+                <span>4 Players · 16 Cards · Bots &amp; Online</span>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="font-display text-3xl sm:text-4xl font-bold leading-tight text-white [text-wrap:balance]">
+                  4 Pate Pure Karo, Baazi Jeeto
+                </h3>
+                <p className="text-sm text-[#D1E7DC] leading-relaxed">
+                  Har player ko 4 King, 4 Police, 4 Chor aur 4 Gal ke mix pate milte hain. Ek-ek patta aage pass karo — jo pehle ek jaise 4 pate jama kare, wo jeet jata hai!
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <a
+                  href="/game.html?autostart=1"
+                  className="btn-sheen inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#D97706] hover:bg-[#F59E0B] text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                >
+                  <span>Bots ke Sath Khelo</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+                <a
+                  href="/game.html?mode=online"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-[#FCD34D]/65 bg-white/5 hover:bg-white/15 text-[#FDE68A] text-sm font-semibold transition-colors whitespace-nowrap"
+                >
+                  <span>Online Khelo</span>
+                </a>
+              </div>
+
+              <p className="text-xs font-medium text-[#A7F3D0]">
+                Online jeetne par +1 loyalty point apke account mein add hota hai
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Clean Bill & Orders Shortcut */}
+        <section className="bg-white border border-[#E7E2DB] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#B45309]">
+              Order &amp; Billing
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1A1715]">
+              Apka Order aur Bill Dekhein
+            </h2>
+            <p className="text-sm text-[#574F49]">
+              Saare save kiye huay orders, status aur ek click mein Bill Mangwao option.
+            </p>
+          </div>
+          <a
+            href="/order.html"
+            className="px-6 py-3 rounded-xl bg-[#1A1715] hover:bg-[#B45309] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+          >
+            <ReceiptText className="w-4 h-4" />
+            <span>Apka Order Kholo</span>
           </a>
         </section>
       </main>
@@ -483,7 +672,7 @@ export default function App() {
         <span>&copy; {new Date().getFullYear()} Kabab ul Waqar</span>
         <div className="flex items-center gap-5">
           <a href="/order.html" className="hover:text-[#1A1715]">Apka Order</a>
-          <a href="/game.html" className="hover:text-[#1A1715]">Car Race</a>
+          <a href="/game.html" className="hover:text-[#1A1715]">Games</a>
           <a href="/reward.html" className="hover:text-[#1A1715]">Inamat</a>
           <a href="/profile.html" className="hover:text-[#1A1715]">Profile</a>
         </div>
