@@ -58,7 +58,7 @@ export function GamePage() {
 
   return (
     <div className="min-h-[100dvh] bg-[radial-gradient(circle_at_top,#103828_0%,#0B1411_48%,#070B09_100%)] text-[#FAF8F5] flex flex-col overflow-x-hidden">
-      <main className="flex-1 w-full max-w-5xl mx-auto px-2.5 sm:px-5 pt-2.5 sm:pt-3 pb-24">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-2 sm:px-5 py-2 sm:py-3 flex flex-col">
         <PoolGameHub
           playerId={playerId}
           playerName={playerName}

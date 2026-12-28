@@ -39,6 +39,7 @@ interface PoolCanvasProps {
   isBotTurn: boolean;
   activeBotDifficulty?: 'easy' | 'medium' | 'pro';
   activeShooterGroup: PoolBallGroup;
+  myGroup?: PoolBallGroup;
   groupsAssigned: boolean;
   ballInHand: boolean;
   spinX: number;
@@ -68,7 +69,7 @@ interface Particle {
   size: number;
 }
 
-const RAIL_PAD = 44;
+const RAIL_PAD = 28;
 // Upright straight portrait table (width = TABLE_H, height = TABLE_W)
 const LOGICAL_W = TABLE_H + RAIL_PAD * 2;
 const LOGICAL_H = TABLE_W + RAIL_PAD * 2;
@@ -84,6 +85,7 @@ export function PoolCanvas({
   isBotTurn,
   activeBotDifficulty = 'medium',
   activeShooterGroup,
+  myGroup = 'any',
   groupsAssigned,
   ballInHand,
   spinX,
@@ -118,6 +120,9 @@ export function PoolCanvas({
   const cueStrikeAnimRef = useRef<number>(0); // 0..1 forward snap
   const draggingCueBallRef = useRef<boolean>(false);
   const aimingPointerRef = useRef<boolean>(false);
+  const grabAngleOffsetRef = useRef<number>(0);
+  const handleHintPulseRef = useRef<number>(0);
+  const powerStartYRef = useRef<number | null>(null);
   const botTimerRef = useRef<number | null>(null);
   const lastRemoteSeqRef = useRef<number>(0);
 
@@ -146,6 +151,7 @@ export function PoolCanvas({
     isBotTurn,
     activeBotDifficulty,
     activeShooterGroup,
+    myGroup,
     groupsAssigned,
     ballInHand,
     spinX,
@@ -166,6 +172,7 @@ export function PoolCanvas({
       isBotTurn,
       activeBotDifficulty,
       activeShooterGroup,
+      myGroup,
       groupsAssigned,
       ballInHand,
       spinX,
@@ -184,6 +191,7 @@ export function PoolCanvas({
     isBotTurn,
     activeBotDifficulty,
     activeShooterGroup,
+    myGroup,
     groupsAssigned,
     ballInHand,
     spinX,
@@ -395,21 +403,67 @@ export function PoolCanvas({
     };
   }
 
+  // Distance from a point P to line segment A-B (for grabbing the wooden cue stick / handle)
+  function distToSegment(
+    px: number,
+    py: number,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number
+  ): number {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay);
+    const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+    return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
+  }
+
+  function isPointOnCueStick(pt: { x: number; y: number }, cue: PoolBall): boolean {
+    const angle = aimAngleRef.current;
+    const backX = Math.cos(angle + Math.PI);
+    const backY = Math.sin(angle + Math.PI);
+    const pullOffset = 22 + aimPowerRef.current * 82 - cueStrikeAnimRef.current * 14;
+    const cueLen = 210;
+
+    // Circular grip handle sits at pullOffset + 148
+    const handleX = cue.x + backX * (pullOffset + 148);
+    const handleY = cue.y + backY * (pullOffset + 148);
+    if (Math.hypot(pt.x - handleX, pt.y - handleY) <= 58) return true;
+
+    // Whole wooden stick shaft segment generous touch zone
+    const tipX = cue.x + backX * pullOffset;
+    const tipY = cue.y + backY * pullOffset;
+    const buttX = cue.x + backX * (pullOffset + cueLen);
+    const buttY = cue.y + backY * (pullOffset + cueLen);
+    return distToSegment(pt.x, pt.y, tipX, tipY, buttX, buttY) <= 44;
+  }
+
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!propsRef.current.isMyTurn || isShootingRef.current || propsRef.current.paused) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
     const pt = clientToTable(e.clientX, e.clientY);
     const cue = ballsRef.current.find((b) => b.id === 0);
+    if (!cue || cue.potted) return;
 
-    if (propsRef.current.ballInHand && cue && Math.hypot(pt.x - cue.x, pt.y - cue.y) < BALL_R * 2.6) {
+    // Ball-in-hand: allow dragging the white cue ball itself
+    if (propsRef.current.ballInHand && Math.hypot(pt.x - cue.x, pt.y - cue.y) < BALL_R * 2.4) {
+      e.currentTarget.setPointerCapture(e.pointerId);
       draggingCueBallRef.current = true;
       return;
     }
 
-    aimingPointerRef.current = true;
-    if (cue && !cue.potted) {
-      aimAngleRef.current = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+    // ONLY rotate when the user actually grabs the wooden cue stick / handle!
+    if (isPointOnCueStick(pt, cue)) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      aimingPointerRef.current = true;
+      const handAngleToCue = Math.atan2(cue.y - pt.y, cue.x - pt.x);
+      grabAngleOffsetRef.current = aimAngleRef.current - handAngleToCue;
+      return;
     }
+
+    // Tapped empty felt / unrelated ball: do NOT move stick, flash handle hint briefly
+    handleHintPulseRef.current = 1;
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -430,7 +484,12 @@ export function PoolCanvas({
     }
 
     if (aimingPointerRef.current && !cue.potted) {
-      aimAngleRef.current = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+      // Pivot stick naturally from the back handle around the cue ball with zero jump
+      const d = Math.hypot(cue.x - pt.x, cue.y - pt.y);
+      if (d > 14) {
+        const handAngleToCue = Math.atan2(cue.y - pt.y, cue.x - pt.x);
+        aimAngleRef.current = handAngleToCue + grabAngleOffsetRef.current;
+      }
     }
   }
 
@@ -622,44 +681,113 @@ export function PoolCanvas({
       ctx.fillStyle = shade;
       ctx.fillRect(x - BALL_R, y - BALL_R, BALL_R * 2, BALL_R * 2);
 
-      // Number medallion (balls 1..15) counter-rotated so digits read upright
+      // Number medallion (balls 1..15) counter-rotated so digits read large & upright
       if (b.id > 0) {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(Math.PI / 2);
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(0, 0, BALL_R * 0.48, 0, Math.PI * 2);
+        ctx.arc(0, 0, BALL_R * 0.56, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#111827';
-        ctx.font = `700 ${BALL_R * 0.62}px "Plus Jakarta Sans", sans-serif`;
+        ctx.fillStyle = '#0B0F17';
+        ctx.font = `800 ${BALL_R * 0.78}px "Plus Jakarta Sans", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(b.id), 0, 0.5);
+        ctx.fillText(String(b.id), 0, 0.8);
         ctx.restore();
       } else {
-        // Subtle red cue-ball training dot for spin feedback
-        ctx.fillStyle = 'rgba(220, 38, 38, 0.72)';
+        // Red cue-ball training dot for spin feedback
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.82)';
         ctx.beginPath();
         ctx.arc(
-          x + propsRef.current.spinX * 6,
-          y + propsRef.current.spinY * 6,
-          2.2,
+          x + propsRef.current.spinX * 7,
+          y + propsRef.current.spinY * 7,
+          2.8,
           0,
           Math.PI * 2
         );
         ctx.fill();
       }
 
+      // Dim opponent's balls clearly so YOUR balls stand out unmistakably
+      const p = propsRef.current;
+      const showOwnership = p.mode !== '4p' && p.groupsAssigned && p.myGroup !== 'any' && b.id > 0;
+      const isSolid = b.id >= 1 && b.id <= 7;
+      const isStripe = b.id >= 9 && b.id <= 15;
+      const isMine =
+        showOwnership &&
+        ((p.myGroup === 'solids' && isSolid) || (p.myGroup === 'stripes' && isStripe));
+      const isOpp =
+        showOwnership &&
+        ((p.myGroup === 'solids' && isStripe) || (p.myGroup === 'stripes' && isSolid));
+      const myRemaining = showOwnership
+        ? ballsRef.current.some(
+            (x) =>
+              !x.potted &&
+              ((p.myGroup === 'solids' && x.id >= 1 && x.id <= 7) ||
+                (p.myGroup === 'stripes' && x.id >= 9 && x.id <= 15))
+          )
+        : true;
+      const isReadyEight = showOwnership && b.id === 8 && !myRemaining;
+
+      if (isOpp) {
+        ctx.fillStyle = 'rgba(8, 10, 14, 0.48)';
+        ctx.fillRect(x - BALL_R, y - BALL_R, BALL_R * 2, BALL_R * 2);
+      }
+
       ctx.restore();
 
-      // Thin outer rim for razor visibility
-      ctx.beginPath();
-      ctx.arc(x, y, BALL_R, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-      ctx.lineWidth = 0.9;
-      ctx.stroke();
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+
+      // Ownership indicator rings — unmistakably bright pulsing glow on YOUR balls
+      if (isMine) {
+        ctx.save();
+        // Soft emerald outer halo
+        ctx.beginPath();
+        ctx.arc(x, y, BALL_R + 4 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(52, 211, 153, ${0.4 + pulse * 0.4})`;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Sharp bright inner ring
+        ctx.beginPath();
+        ctx.arc(x, y, BALL_R + 1.8, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.restore();
+      } else if (isReadyEight) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, BALL_R + 4.5 + pulse * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.55 + pulse * 0.4})`;
+        ctx.lineWidth = 4.2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, BALL_R + 2, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      } else if (isOpp) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, BALL_R + 2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+        ctx.lineWidth = 1.9;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Thin outer rim for razor visibility
+        ctx.beginPath();
+        ctx.arc(x, y, BALL_R, 0, Math.PI * 2);
+        ctx.strokeStyle = b.id === 0 ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.28)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
     }
 
     function drawAimAndCue() {
@@ -691,12 +819,53 @@ export function PoolCanvas({
         ctx.stroke();
         ctx.setLineDash([]);
 
+        // Check whether aimed ball belongs to player or opponent (foul warning!)
+        let isFoulTarget = false;
+        if (
+          preview.targetBallId !== null &&
+          p.mode !== '4p' &&
+          p.groupsAssigned &&
+          p.myGroup !== 'any'
+        ) {
+          const tid = preview.targetBallId;
+          const myRemaining = ballsRef.current.some(
+            (x) =>
+              !x.potted &&
+              ((p.myGroup === 'solids' && x.id >= 1 && x.id <= 7) ||
+                (p.myGroup === 'stripes' && x.id >= 9 && x.id <= 15))
+          );
+          if (tid === 8) {
+            isFoulTarget = myRemaining;
+          } else if (p.myGroup === 'solids') {
+            isFoulTarget = tid >= 9 && tid <= 15;
+          } else if (p.myGroup === 'stripes') {
+            isFoulTarget = tid >= 1 && tid <= 7;
+          }
+        }
+
         // Ghost ball impact circle
         ctx.beginPath();
         ctx.arc(hx, hy, BALL_R, 0, Math.PI * 2);
-        ctx.strokeStyle = preview.targetBallId !== null ? '#FEF08A' : 'rgba(255,255,255,0.5)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle =
+          preview.targetBallId === null
+            ? 'rgba(255,255,255,0.5)'
+            : isFoulTarget
+            ? '#F87171'
+            : '#FEF08A';
+        ctx.lineWidth = isFoulTarget ? 3 : 2.2;
         ctx.stroke();
+
+        // Red X warning inside ghost ball when aiming at opponent's ball
+        if (isFoulTarget) {
+          ctx.strokeStyle = '#EF4444';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(hx - 7, hy - 7);
+          ctx.lineTo(hx + 7, hy + 7);
+          ctx.moveTo(hx + 7, hy - 7);
+          ctx.lineTo(hx - 7, hy + 7);
+          ctx.stroke();
+        }
 
         // Target object ball trajectory & cue deflection scaled by Aim stat
         if (preview.targetBallId !== null) {
@@ -704,18 +873,18 @@ export function PoolCanvas({
           if (targetBall) {
             const tx = RAIL_PAD + targetBall.x;
             const ty = RAIL_PAD + targetBall.y;
-            const len = 105 * aimFactor;
+            const len = 115 * aimFactor;
 
-            ctx.strokeStyle = '#34D399';
-            ctx.lineWidth = 3;
+            ctx.strokeStyle = isFoulTarget ? '#F87171' : '#34D399';
+            ctx.lineWidth = 3.2;
             ctx.beginPath();
             ctx.moveTo(tx, ty);
             ctx.lineTo(tx + preview.targetDirX * len, ty + preview.targetDirY * len);
             ctx.stroke();
 
             // Cue ball deflection line
-            ctx.strokeStyle = 'rgba(255,255,255,0.58)';
-            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = 'rgba(255,255,255,0.62)';
+            ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(hx, hy);
             ctx.lineTo(hx + preview.cueDeflectX * (len * 0.55), hy + preview.cueDeflectY * (len * 0.55));
@@ -793,6 +962,43 @@ export function PoolCanvas({
       ctx.fillStyle = '#09090B';
       ctx.fillRect(pullOffset + cueLen, -6.5, 5, 13);
 
+      // Visible circular hand-grip handle on the cue stick ("Danda ka hath") for aiming left/right
+      if (p.isMyTurn && !isShootingRef.current) {
+        const hx = pullOffset + 148;
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+        const flashBoost = handleHintPulseRef.current;
+
+        // Soft glowing ring (pulses brightly if player tapped empty felt!)
+        ctx.beginPath();
+        ctx.arc(hx, 0, 20 + pulse * 4 + flashBoost * 10, 0, Math.PI * 2);
+        ctx.fillStyle = aimingPointerRef.current
+          ? 'rgba(251, 191, 36, 0.38)'
+          : `rgba(251, 191, 36, ${0.14 + pulse * 0.14 + flashBoost * 0.3})`;
+        ctx.fill();
+        ctx.strokeStyle = aimingPointerRef.current ? '#FFFFFF' : '#FDE047';
+        ctx.lineWidth = aimingPointerRef.current ? 3 : 2.2;
+        ctx.stroke();
+
+        // Inner grip knob with upright rotation arrows
+        ctx.beginPath();
+        ctx.arc(hx, 0, 12.5, 0, Math.PI * 2);
+        ctx.fillStyle = aimingPointerRef.current ? '#FBBF24' : 'rgba(17, 24, 39, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(hx, 0);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = aimingPointerRef.current ? '#111827' : '#FEF08A';
+        ctx.font = '900 13px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⇄', 0, 0.5);
+        ctx.restore();
+      }
+
       ctx.restore();
     }
 
@@ -827,6 +1033,9 @@ export function PoolCanvas({
 
       if (cueStrikeAnimRef.current > 0) {
         cueStrikeAnimRef.current = Math.max(0, cueStrikeAnimRef.current - dt * 6);
+      }
+      if (handleHintPulseRef.current > 0) {
+        handleHintPulseRef.current = Math.max(0, handleHintPulseRef.current - dt * 1.8);
       }
 
       if (isShootingRef.current && !propsRef.current.paused) {
@@ -917,85 +1126,48 @@ export function PoolCanvas({
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // Power pull-back slider pointer handlers
-  function handlePowerPointer(e: React.PointerEvent<HTMLDivElement>, release = false) {
+  // Pull-back cue stick drag handlers (works smoothly with thumb on mobile & mouse on desktop)
+  function updatePowerFromDrag(clientY: number, trackHeight: number, release = false) {
     if (!isMyTurn || isShootingRef.current || paused) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const frac = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const startY = powerStartYRef.current ?? clientY;
+    const travel = Math.max(120, trackHeight * 0.78);
+    const frac = Math.max(0, Math.min(1, (clientY - startY) / travel));
     aimPowerRef.current = frac;
     setPowerDisplay(frac);
     onPowerChange?.(frac);
     if (release) {
+      powerStartYRef.current = null;
       setDraggingPower(false);
-      if (frac >= 0.12) {
-        launchShot(aimAngleRef.current, frac, spinX, spinY, 'local');
+      if (frac >= 0.08) {
+        // Scale release power strictly by how far the user pulled the stick back
+        launchShot(aimAngleRef.current, Math.max(0.12, frac), spinX, spinY, 'local');
       } else {
         aimPowerRef.current = 0;
         setPowerDisplay(0);
+        onPowerChange?.(0);
       }
     }
   }
 
+  const powerPct = Math.round(powerDisplay * 100);
+  const powerLabel =
+    powerPct === 0
+      ? 'KHENCHO'
+      : powerPct < 35
+      ? 'Slow'
+      : powerPct < 70
+      ? 'Medium'
+      : powerPct < 92
+      ? 'Tez!'
+      : 'FULL!';
+
   return (
     <div
       ref={containerRef}
-      className="flex items-stretch justify-center gap-2 sm:gap-3 w-full select-none"
+      className="flex items-center justify-center gap-1.5 sm:gap-3 w-full h-full min-h-0 select-none overflow-hidden"
     >
-      {/* Play-Store Vertical Pull-Back Power Meter */}
-      <div className="hidden sm:flex flex-col items-center justify-between w-12 shrink-0 py-1">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[#FDE68A]">Power</span>
-        <div
-          role="slider"
-          aria-label="Shot power pull bar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(powerDisplay * 100)}
-          tabIndex={0}
-          onPointerDown={(e) => {
-            if (!isMyTurn || isShootingRef.current) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            setDraggingPower(true);
-            handlePowerPointer(e, false);
-          }}
-          onPointerMove={(e) => {
-            if (draggingPower) handlePowerPointer(e, false);
-          }}
-          onPointerUp={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            }
-            if (draggingPower) handlePowerPointer(e, true);
-          }}
-          className={`relative w-9 flex-1 my-2 rounded-xl border-2 border-[#C89246]/70 bg-[#140F0C] overflow-hidden cursor-ns-resize touch-none shadow-inner ${
-            isMyTurn ? 'opacity-100' : 'opacity-45 cursor-not-allowed'
-          }`}
-        >
-          {/* Power gradient fill */}
-          <div
-            style={{
-              height: `${Math.max(8, Math.round(powerDisplay * 100))}%`,
-              background:
-                powerDisplay > 0.78
-                  ? 'linear-gradient(180deg, #DC2626 0%, #F59E0B 100%)'
-                  : powerDisplay > 0.45
-                  ? 'linear-gradient(180deg, #F59E0B 0%, #10B981 100%)'
-                  : 'linear-gradient(180deg, #10B981 0%, #059669 100%)',
-            }}
-            className="w-full rounded-b-lg transition-[height] duration-75"
-          />
-          {/* Handle line */}
-          <div
-            style={{ top: `${Math.min(92, Math.max(4, powerDisplay * 100))}%` }}
-            className="absolute inset-x-0.5 h-2 -translate-y-1/2 rounded-full bg-white shadow"
-          />
-        </div>
-        <span className="font-mono text-[11px] font-bold text-white tabular-nums">
-          {Math.round(powerDisplay * 100)}%
-        </span>
-      </div>
-
       {/* Main High-DPI Upright Straight Pool Table Canvas */}
-      <div className="relative rounded-2xl overflow-hidden shadow-2xl border-2 border-[#C89246]/45 bg-[#090D0B] flex items-center justify-center">
+      <div className="relative h-full max-h-[780px] min-h-0 flex items-center justify-center rounded-2xl overflow-hidden shadow-2xl border-2 border-[#C89246]/50 bg-[#090D0B]">
         <canvas
           ref={canvasRef}
           data-testid="pool-canvas"
@@ -1005,8 +1177,152 @@ export function PoolCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="block h-[calc(100dvh-250px)] min-h-[380px] max-h-[670px] w-auto max-w-full aspect-[588/1088] cursor-crosshair touch-none"
+          className="block h-full w-auto max-w-[calc(100vw-66px)] aspect-[556/1056] cursor-crosshair touch-none"
         />
+      </div>
+
+      {/* Play-Store Pull-Back Cue Stick Power Meter — VISIBLE ON MOBILE & DESKTOP */}
+      <div className="flex flex-col items-center justify-between w-[48px] sm:w-[60px] h-full max-h-[580px] min-h-0 shrink-0 py-0.5">
+        <div className="text-center leading-tight shrink-0">
+          <span
+            className={`block text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider ${
+              powerPct > 75
+                ? 'text-[#F87171]'
+                : powerPct > 35
+                ? 'text-[#FBBF24]'
+                : 'text-[#6EE7B7]'
+            }`}
+          >
+            {powerLabel}
+          </span>
+          <span className="font-mono text-[11px] sm:text-xs font-bold text-white tabular-nums">
+            {powerPct}%
+          </span>
+        </div>
+
+        <div
+          role="slider"
+          aria-label="Danda peeche khencho aur choro"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={powerPct}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            if (!isMyTurn || isShootingRef.current || paused) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            powerStartYRef.current = e.clientY;
+            setDraggingPower(true);
+            aimPowerRef.current = 0;
+            setPowerDisplay(0);
+            onPowerChange?.(0);
+          }}
+          onPointerMove={(e) => {
+            if (draggingPower) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              updatePowerFromDrag(e.clientY, rect.height, false);
+            }
+          }}
+          onPointerUp={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+            if (draggingPower) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              updatePowerFromDrag(e.clientY, rect.height, true);
+            }
+          }}
+          onPointerCancel={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+            powerStartYRef.current = null;
+            setDraggingPower(false);
+            aimPowerRef.current = 0;
+            setPowerDisplay(0);
+            onPowerChange?.(0);
+          }}
+          className={`relative w-12 sm:w-14 flex-1 min-h-[160px] my-1.5 rounded-2xl border-2 bg-[#140F0C] overflow-hidden touch-none shadow-inner flex flex-col items-center ${
+            isMyTurn && !paused
+              ? draggingPower
+                ? 'border-[#FBBF24] cursor-grabbing shadow-[0_0_16px_rgba(251,191,36,0.35)]'
+                : 'border-[#C89246] cursor-grab'
+              : 'border-white/15 opacity-40 cursor-not-allowed'
+          }`}
+        >
+          {/* Power gradient gauge track background */}
+          <div
+            style={{
+              height: `${Math.round(powerDisplay * 100)}%`,
+              background:
+                powerDisplay > 0.78
+                  ? 'linear-gradient(180deg, #F59E0B 0%, #DC2626 100%)'
+                  : powerDisplay > 0.42
+                  ? 'linear-gradient(180deg, #10B981 0%, #F59E0B 100%)'
+                  : 'linear-gradient(180deg, #059669 0%, #34D399 100%)',
+            }}
+            className="absolute inset-x-0 top-0 transition-[height] duration-75 opacity-85"
+          />
+
+          {/* Subtle tick marks for Slow / Med / Fast */}
+          <div className="pointer-events-none absolute inset-x-1.5 top-[25%] h-px bg-white/15" />
+          <div className="pointer-events-none absolute inset-x-1.5 top-[50%] h-px bg-white/25" />
+          <div className="pointer-events-none absolute inset-x-1.5 top-[75%] h-px bg-white/20" />
+
+          {/* Miniature vertical Cue Stick ("Danda") that physically slides down as user pulls */}
+          <div
+            style={{
+              transform: `translateY(${Math.round(powerDisplay * 125)}%)`,
+            }}
+            className="relative z-10 flex flex-col items-center pt-1.5 transition-transform duration-75 pointer-events-none w-full"
+          >
+            {/* Cue Tip & Ferrule */}
+            <div
+              style={{ backgroundColor: cueDef.tipColor }}
+              className="w-2.5 h-1.5 rounded-t-sm"
+            />
+            <div
+              style={{ backgroundColor: cueDef.ringColor }}
+              className="w-2.5 h-1.5"
+            />
+            {/* Shaft */}
+            <div
+              style={{ backgroundColor: cueDef.shaftColor }}
+              className="w-2.5 h-14 sm:h-16 shadow"
+            />
+            {/* Grip Handle Ring */}
+            <div
+              className={`my-0.5 px-1.5 py-1 rounded-md border text-[8px] font-black tracking-tight shadow-md ${
+                isMyTurn && !draggingPower
+                  ? 'bg-[#FBBF24] border-white text-[#111827] animate-bounce'
+                  : 'bg-[#F59E0B] border-white/80 text-[#111827]'
+              }`}
+            >
+              ↓
+            </div>
+            {/* Joint & Butt */}
+            <div
+              style={{ backgroundColor: cueDef.accentColor }}
+              className="w-3 h-1.5"
+            />
+            <div
+              style={{ backgroundColor: cueDef.buttColor }}
+              className="w-3.5 h-24 sm:h-28 rounded-b-sm shadow"
+            />
+          </div>
+
+          {/* Idle pull hint inside track */}
+          {isMyTurn && !draggingPower && powerPct === 0 && (
+            <div className="pointer-events-none absolute bottom-2 inset-x-0 text-center text-[8px] font-extrabold uppercase tracking-wider text-[#FDE68A]/90 leading-tight">
+              Neeche
+              <br />
+              Khencho
+            </div>
+          )}
+        </div>
+
+        <span className="text-[9px] font-bold text-[#94A3B8] text-center leading-tight shrink-0">
+          {draggingPower ? 'Choro!' : 'Pull ↓'}
+        </span>
       </div>
     </div>
   );

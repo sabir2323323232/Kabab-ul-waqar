@@ -2,9 +2,9 @@ import { PoolBall, PoolBallGroup, PoolMode } from '../types/models';
 
 export const TABLE_W = 1000;
 export const TABLE_H = 500;
-export const BALL_R = 14;
-export const POCKET_R = 26;
-export const CORNER_POCKET_R = 29;
+export const BALL_R = 19;
+export const POCKET_R = 31;
+export const CORNER_POCKET_R = 34;
 export const MAX_SHOT_SPEED = 1120; // table units / sec
 export const STOP_SPEED = 7;
 
@@ -71,7 +71,7 @@ export function createStandardRack(): PoolBall[] {
     [6, 13, 14, 7, 15],
   ];
 
-  const apexX = 720;
+  const apexX = 700;
   const apexY = TABLE_H / 2;
   const spacing = BALL_R * 2 + 0.5;
   const dx = spacing * Math.cos(Math.PI / 6);

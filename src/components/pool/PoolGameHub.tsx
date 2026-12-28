@@ -595,28 +595,50 @@ export function PoolGameHub({
     }
   }
 
-  function renderBallGroupPips(group: PoolBallGroup) {
-    if (group === 'any') return null;
+  function renderBallGroupPips(group: PoolBallGroup, isMine: boolean) {
+    if (group === 'any') {
+      return (
+        <span className="text-[9px] sm:text-[10px] font-semibold text-[#94A3B8] block mt-0.5">
+          Khuli Table
+        </span>
+      );
+    }
     const nums = group === 'solids' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15];
+    const leftCount = nums.filter((id) => !balls.find((x) => x.id === id)?.potted).length;
     return (
-      <div className="flex items-center gap-1 mt-1">
-        {nums.map((id) => {
-          const b = balls.find((x) => x.id === id);
-          const col = BALL_COLORS[id]?.color || '#FFF';
-          const potted = b?.potted;
-          return (
-            <span
-              key={id}
-              title={`Ball ${id}`}
-              style={{ backgroundColor: potted ? 'rgba(255,255,255,0.12)' : col }}
-              className={`w-3.5 h-3.5 rounded-full text-[8px] font-bold flex items-center justify-center border border-white/25 ${
-                potted ? 'text-white/30' : 'text-[#111827]'
-              }`}
-            >
-              {id}
-            </span>
-          );
-        })}
+      <div className="mt-0.5">
+        <div
+          className={`text-[8.5px] sm:text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1 ${
+            isMine ? 'text-[#6EE7B7]' : 'text-[#FCA5A5]'
+          }`}
+        >
+          <span>{isMine ? 'TUMHARI' : 'USKI'}:</span>
+          <span className="text-white">{group === 'solids' ? 'Solid' : 'Stripe'}</span>
+          <span className="font-mono text-[#FDE68A]">({leftCount})</span>
+        </div>
+        <div className="flex items-center gap-0.5 sm:gap-1 mt-0.5 flex-wrap">
+          {nums.map((id) => {
+            const b = balls.find((x) => x.id === id);
+            const col = BALL_COLORS[id]?.color || '#FFF';
+            const potted = b?.potted;
+            return (
+              <span
+                key={id}
+                title={`Ball ${id}`}
+                style={{ backgroundColor: potted ? 'rgba(255,255,255,0.1)' : col }}
+                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full text-[7.5px] sm:text-[9px] font-black flex items-center justify-center border ${
+                  potted
+                    ? 'border-white/10 text-white/25 line-through'
+                    : isMine
+                    ? 'border-[#34D399] text-[#0B0F17] shadow-sm'
+                    : 'border-[#F87171]/80 text-[#0B0F17] opacity-85'
+                }`}
+              >
+                {id}
+              </span>
+            );
+          })}
+        </div>
       </div>
     );
   }
@@ -627,172 +649,259 @@ export function PoolGameHub({
       ? equippedTable
       : getPoolTable(activeRoom?.tableThemeId || profile.equippedTableId);
 
-    return (
-      <div className="space-y-3">
-        {/* Compact Top Match Scoreboard Bar */}
-        <div className="rounded-2xl bg-[#101815] border border-[#C89246]/30 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 overflow-x-auto max-w-full">
-            {orderedPlayers.map((p) => {
-              const isTurn = p.seat === turnSeat && !matchSummary;
-              return (
-                <div
-                  key={p.id}
-                  className={`px-3 py-1.5 rounded-xl border transition-colors shrink-0 ${
-                    isTurn
-                      ? 'bg-[#1D3B2E] border-[#FBBF24] shadow'
-                      : 'bg-[#16211D] border-white/10'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      style={{ backgroundColor: p.accent }}
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                    />
-                    <span className="text-xs font-bold text-white whitespace-nowrap">
-                      {p.id === playerId ? `${p.name} (You)` : p.name}
-                    </span>
-                    <span className="text-[10px] text-[#FDE68A] font-mono">Lv{p.level}</span>
-                    {matchMode === '4p' && (
-                      <span className="font-mono text-xs font-bold text-[#34D399] tabular-nums">
-                        {p.score}pt
-                      </span>
-                    )}
-                    {matchMode === '2v2' && (
-                      <span
-                        className={`text-[10px] font-bold ${
-                          p.team === 'gold' ? 'text-[#FDE68A]' : 'text-[#6EE7B7]'
-                        }`}
-                      >
-                        {p.team === 'gold' ? 'Gold' : 'Mint'}
-                      </span>
-                    )}
-                  </div>
-                  {matchMode !== '4p' && renderBallGroupPips(p.group)}
-                </div>
-              );
-            })}
-          </div>
+    const myPlayer = orderedPlayers.find((p) => p.id === playerId);
+    const opponentPlayers = orderedPlayers.filter((p) => p.id !== playerId);
+    const primaryOpp = opponentPlayers[0];
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="px-3 py-1.5 rounded-xl bg-[#16211D] border border-white/10 text-xs font-mono font-bold text-[#FDE68A] tabular-nums">
-              {timeLeft}s
-            </div>
-            <button
-              type="button"
-              aria-label={muted ? 'Sound On' : 'Mute'}
-              onClick={() => {
-                const next = !muted;
-                poolAudio.muted = next;
-                setMuted(next);
-              }}
-              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-            >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            {isOfflineMatch && (
-              <button
-                type="button"
-                aria-label="Pause"
-                onClick={() => setPaused((p) => !p)}
-                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+    return (
+      <div className="h-[calc(100dvh-10px)] sm:h-[calc(100dvh-20px)] max-h-[960px] flex flex-col gap-1 sm:gap-1.5 overflow-hidden">
+        {/* Top VS Scoreboard Bar — Always shows YOU & OPPONENT clearly (Online & Offline) */}
+        <div className="shrink-0 rounded-2xl bg-[#0D1613] border border-[#C89246]/35 px-2 sm:px-3 py-1.5 shadow-lg space-y-1">
+          {matchMode === '1v1' && myPlayer && primaryOpp ? (
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-3">
+              {/* YOU */}
+              <div
+                className={`rounded-xl px-2 py-1 border min-w-0 transition-all ${
+                  myPlayer.seat === turnSeat && !matchSummary
+                    ? 'bg-[#123A2B] border-[#34D399] shadow-[0_0_12px_rgba(52,211,153,0.28)]'
+                    : 'bg-[#141F1B] border-white/10'
+                }`}
               >
-                <Pause className="w-4 h-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label="Exit Match"
-              onClick={handleLeaveMatch}
-              className="px-3 h-9 rounded-xl bg-[#7F1D1D]/80 hover:bg-[#991B1B] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Exit</span>
-            </button>
-          </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    style={{ backgroundColor: myPlayer.accent }}
+                    className="w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[9px] sm:text-[10px] font-black text-[#111827] flex items-center justify-center shrink-0 border border-white/40"
+                  >
+                    {myPlayer.level}
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+                    {myPlayer.name} <span className="text-[#6EE7B7]">(Aap)</span>
+                  </span>
+                </div>
+                {renderBallGroupPips(myPlayer.group, true)}
+              </div>
+
+              {/* Center VS + Timer + Actions */}
+              <div className="flex flex-col items-center gap-0.5 shrink-0">
+                <div className="px-2 py-0.5 rounded-lg bg-[#1A2622] border border-[#FBBF24]/45 font-mono text-[11px] sm:text-xs font-black text-[#FDE68A] tabular-nums">
+                  {timeLeft}s
+                </div>
+                <span className="text-[8px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  {isOfflineMatch ? 'VS BOT' : 'ONLINE'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={muted ? 'Sound On' : 'Mute'}
+                    onClick={() => {
+                      const next = !muted;
+                      poolAudio.muted = next;
+                      setMuted(next);
+                    }}
+                    className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    {muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                  </button>
+                  {isOfflineMatch && (
+                    <button
+                      type="button"
+                      aria-label="Pause"
+                      onClick={() => setPaused((p) => !p)}
+                      className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <Pause className="w-3 h-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Exit Match"
+                    onClick={handleLeaveMatch}
+                    className="w-6 h-6 rounded-lg bg-[#7F1D1D]/85 hover:bg-[#991B1B] text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <LogOut className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* OPPONENT (Bot or Online Friend) */}
+              <div
+                className={`rounded-xl px-2 py-1 border min-w-0 transition-all ${
+                  primaryOpp.seat === turnSeat && !matchSummary
+                    ? 'bg-[#3A1919] border-[#F87171] shadow-[0_0_12px_rgba(248,113,113,0.28)]'
+                    : 'bg-[#141F1B] border-white/10'
+                }`}
+              >
+                <div className="flex items-center justify-end gap-1.5 min-w-0">
+                  <span className="text-[11px] sm:text-xs font-extrabold text-white truncate text-right">
+                    {primaryOpp.name}{' '}
+                    <span className="text-[#FCA5A5] font-bold">
+                      ({primaryOpp.isBot ? 'Bot' : 'Online'})
+                    </span>
+                  </span>
+                  <span
+                    style={{ backgroundColor: primaryOpp.accent }}
+                    className="w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[9px] sm:text-[10px] font-black text-[#111827] flex items-center justify-center shrink-0 border border-white/40"
+                  >
+                    {primaryOpp.level}
+                  </span>
+                </div>
+                <div className="flex justify-end">
+                  {renderBallGroupPips(primaryOpp.group, false)}
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* 2v2 / 4-Player Compact Grid so ALL players are clearly visible */
+            <div className="flex items-center justify-between gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 flex-1 min-w-0">
+                {orderedPlayers.map((p) => {
+                  const isTurn = p.seat === turnSeat && !matchSummary;
+                  const isMe = p.id === playerId;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`px-2 py-1 rounded-xl border min-w-0 ${
+                        isTurn
+                          ? isMe
+                            ? 'bg-[#123A2B] border-[#34D399]'
+                            : 'bg-[#3A1919] border-[#F87171]'
+                          : 'bg-[#16211D] border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span
+                          style={{ backgroundColor: p.accent }}
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                        />
+                        <span className="text-[10px] sm:text-xs font-bold text-white truncate">
+                          {p.name} {isMe ? '(Aap)' : p.isBot ? '(Bot)' : ''}
+                        </span>
+                        {matchMode === '4p' && (
+                          <span className="font-mono text-[10px] font-bold text-[#34D399] tabular-nums ml-auto">
+                            {p.score}pt
+                          </span>
+                        )}
+                      </div>
+                      {matchMode !== '4p' && renderBallGroupPips(p.group, isMe || p.team === myPlayer?.team)}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <div className="px-2 py-1 rounded-lg bg-[#16211D] border border-white/10 text-[11px] font-mono font-bold text-[#FDE68A] tabular-nums">
+                  {timeLeft}s
+                </div>
+                <button
+                  type="button"
+                  aria-label="Exit Match"
+                  onClick={handleLeaveMatch}
+                  className="w-8 h-8 rounded-lg bg-[#7F1D1D]/85 hover:bg-[#991B1B] text-white flex items-center justify-center cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Turn / Rule Feedback Line */}
-        <div className="px-4 py-2 rounded-xl bg-[#121C18] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-          <span className="font-semibold text-[#FDE68A]">{statusMessage}</span>
-          <span className="text-[#CBD5E1]">
+        {/* Turn / Rule Feedback + Clear Ownership / Handle Aim Hint */}
+        <div
+          className={`shrink-0 px-2.5 py-1 rounded-xl border flex items-center justify-between gap-2 text-[10.5px] sm:text-xs ${
+            isMyTurn
+              ? 'bg-[#0F2F23] border-[#34D399]/50'
+              : 'bg-[#2C1414] border-[#F87171]/40'
+          }`}
+        >
+          <span className="font-bold text-[#FDE68A] truncate">
+            {isMyTurn ? '🟢 AAPKI BARI' : `🔴 ${activePlayer?.name || 'Opponent'} KI BARI`} ·{' '}
+            <span className="text-white/90 font-semibold">
+              {groupsAssigned && matchMode !== '4p'
+                ? 'Glow = Tumhari · Dim = Uski'
+                : statusMessage}
+            </span>
+          </span>
+          <span className="text-[#A7F3D0] font-bold shrink-0">
             {isMyTurn
-              ? ballInHand
-                ? 'Ball-in-Hand! Cue ball drag kar ke rakho, phir Aim aur Shoot!'
-                : 'Drag se Aim · Power Bar khencho ya Space dabao!'
-              : `${activePlayer?.name || 'Opponent'} ki bari...`}
+              ? currentPower > 0.05
+                ? `${Math.round(currentPower * 100)}% Chor do!`
+                : '⇄ Danda pakro · ↓ Khencho'
+              : ''}
           </span>
         </div>
 
-        {/* Live 8 Ball Pool Table Canvas */}
-        <PoolCanvas
-          mode={matchMode}
-          tableTheme={activeTableTheme}
-          cueDef={equippedCue}
-          cueStats={effectiveStats}
-          initialBalls={balls}
-          ballsSyncKey={ballsSyncKey}
-          isMyTurn={isMyTurn}
-          isBotTurn={isBotTurn}
-          activeBotDifficulty={botDifficulty}
-          activeShooterGroup={activePlayer?.group || 'any'}
-          groupsAssigned={groupsAssigned}
-          ballInHand={ballInHand}
-          spinX={spinX}
-          spinY={spinY}
-          paused={paused}
-          remoteShot={isOfflineMatch ? null : activeRoom?.lastShot}
-          onShotStart={handleShotStart}
-          onShotSettled={handleShotSettled}
-          onPowerChange={setCurrentPower}
-          powerTriggerRef={powerTriggerRef}
-        />
+        {/* Live 8 Ball Pool Table Canvas + Side Pull-Back Cue Stick */}
+        <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+          <PoolCanvas
+            mode={matchMode}
+            tableTheme={activeTableTheme}
+            cueDef={equippedCue}
+            cueStats={effectiveStats}
+            initialBalls={balls}
+            ballsSyncKey={ballsSyncKey}
+            isMyTurn={isMyTurn}
+            isBotTurn={isBotTurn}
+            activeBotDifficulty={botDifficulty}
+            activeShooterGroup={activePlayer?.group || 'any'}
+            myGroup={myPlayer?.group || 'any'}
+            groupsAssigned={groupsAssigned}
+            ballInHand={ballInHand}
+            spinX={spinX}
+            spinY={spinY}
+            paused={paused}
+            remoteShot={isOfflineMatch ? null : activeRoom?.lastShot}
+            onShotStart={handleShotStart}
+            onShotSettled={handleShotSettled}
+            onPowerChange={setCurrentPower}
+            powerTriggerRef={powerTriggerRef}
+          />
+        </div>
 
-        {/* Compact Bottom Control Strip: Cue Spin + Instant Shoot Controls */}
-        <div className="rounded-2xl bg-[#101815] border border-white/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Compact Bottom Control Strip: Cue Spin + Live Speed Hint */}
+        <div className="shrink-0 rounded-2xl bg-[#101815] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
           {/* Spin Selector */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex flex-col items-center gap-0.5 shrink-0">
               <div
                 title="Cue Ball Spin (Top/Back/Left/Right)"
-                className="relative w-11 h-11 rounded-full bg-[#FAF8F2] border-2 border-[#C89246] overflow-hidden shadow-inner"
+                className="relative w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#FAF8F2] border-2 border-[#C89246] overflow-hidden shadow-inner"
               >
                 <button
                   type="button"
                   aria-label="Top spin"
                   onClick={() => setSpinY((y) => Math.max(-1, y - 0.5))}
-                  className="absolute top-0 left-3 right-3 h-3 hover:bg-black/10 cursor-pointer"
+                  className="absolute top-0 left-2.5 right-2.5 h-3 hover:bg-black/10 cursor-pointer"
                 />
                 <button
                   type="button"
                   aria-label="Back spin"
                   onClick={() => setSpinY((y) => Math.min(1, y + 0.5))}
-                  className="absolute bottom-0 left-3 right-3 h-3 hover:bg-black/10 cursor-pointer"
+                  className="absolute bottom-0 left-2.5 right-2.5 h-3 hover:bg-black/10 cursor-pointer"
                 />
                 <button
                   type="button"
                   aria-label="Left spin"
                   onClick={() => setSpinX((x) => Math.max(-1, x - 0.5))}
-                  className="absolute left-0 top-3 bottom-3 w-3 hover:bg-black/10 cursor-pointer"
+                  className="absolute left-0 top-2.5 bottom-2.5 w-3 hover:bg-black/10 cursor-pointer"
                 />
                 <button
                   type="button"
                   aria-label="Right spin"
                   onClick={() => setSpinX((x) => Math.min(1, x + 0.5))}
-                  className="absolute right-0 top-3 bottom-3 w-3 hover:bg-black/10 cursor-pointer"
+                  className="absolute right-0 top-2.5 bottom-2.5 w-3 hover:bg-black/10 cursor-pointer"
                 />
                 <span
                   style={{
                     left: `${50 + spinX * 30}%`,
                     top: `${50 + spinY * 30}%`,
                   }}
-                  className="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#DC2626] pointer-events-none"
+                  className="absolute w-2.5 h-2.5 sm:w-3 sm:h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#DC2626] pointer-events-none"
                 />
               </div>
-              <span className="text-[10px] font-semibold text-[#FDE68A]">Spin</span>
+              <span className="text-[9px] font-semibold text-[#FDE68A] leading-none">Spin</span>
             </div>
-            <div className="text-xs">
+            <div className="text-xs min-w-0">
               <p className="font-bold text-white flex items-center gap-2">
-                <span>Cue: {equippedCue.name}</span>
+                <span className="truncate max-w-[125px] sm:max-w-none">{equippedCue.name}</span>
                 {(spinX !== 0 || spinY !== 0) && (
                   <button
                     type="button"
@@ -800,37 +909,40 @@ export function PoolGameHub({
                       setSpinX(0);
                       setSpinY(0);
                     }}
-                    className="text-[11px] text-[#FDE68A] underline cursor-pointer"
+                    className="text-[10px] text-[#FDE68A] underline cursor-pointer shrink-0"
                   >
-                    Reset Spin
+                    Reset
                   </button>
                 )}
               </p>
-              <p className="text-[#94A3B8] mt-0.5">
+              <p className="hidden sm:block text-[#94A3B8] mt-0.5">
                 Force {effectiveStats.force} · Aim {effectiveStats.aim} · Spin {effectiveStats.spin} · Chalk: {equippedChalk.name}
+              </p>
+              <p className="sm:hidden text-[10px] text-[#94A3B8] mt-0.5 truncate">
+                {currentPower > 0.05 ? `${Math.round(currentPower * 100)}% — Chor do!` : 'Danda khencho →'}
               </p>
             </div>
           </div>
 
           {/* Mobile & Quick Power Shoot Action */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <input
               type="range"
               aria-label="Shot power slider"
-              min={20}
+              min={15}
               max={100}
               value={Math.round((currentPower || mobilePower) * 100)}
               onChange={(e) => setMobilePower(Number(e.target.value) / 100)}
-              className="w-28 sm:w-32 accent-[#F59E0B]"
+              className="hidden sm:block w-28 accent-[#F59E0B]"
             />
             <button
               type="button"
               disabled={!isMyTurn || paused}
               onClick={() => powerTriggerRef.current?.(mobilePower)}
-              className="h-11 px-5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] disabled:bg-white/10 disabled:text-[#94A3B8] text-[#111827] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              className="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] disabled:bg-white/10 disabled:text-[#94A3B8] text-[#111827] text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
             >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Shoot ({Math.round(mobilePower * 100)}%)</span>
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Shoot {Math.round((currentPower || mobilePower) * 100)}%</span>
             </button>
           </div>
         </div>
@@ -1038,7 +1150,7 @@ export function PoolGameHub({
       : 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24">
       {/* Real Mobile-App Style Top Game Bar (Back · Level/Avatar · Coins · Daily Gift) */}
       <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#0C1814]/95 border border-[#C89246]/35 px-3 py-2 shadow-xl">
         <div className="flex items-center gap-2.5 min-w-0">
