@@ -103,43 +103,147 @@ export interface Redemption {
 
 export type SyncState = 'connecting' | 'live' | 'local-fallback';
 
-export type KingCardRole = 'king' | 'police' | 'chor' | 'gal';
+// ============ 8 BALL POOL TYPES ============
 
-export interface KingCard {
-  id: string;
-  role: KingCardRole;
+export type PoolMode = '1v1' | '2v2' | '4p';
+export type PoolBallGroup = 'solids' | 'stripes' | 'any';
+export type PoolTeamId = 'gold' | 'mint';
+export type PoolRoomStatus = 'waiting' | 'playing' | 'finished';
+
+export interface PoolBall {
+  id: number; // 0 = cue ball, 1..7 = solids, 8 = eight ball, 9..15 = stripes
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  potted: boolean;
+  pocketIndex?: number;
+  spinZ?: number; // slight visual roll rotation accumulator
 }
 
-export type KingRoomStatus = 'waiting' | 'playing' | 'finished';
+export interface PoolStats {
+  force: number; // 1..10
+  aim: number;   // 1..10
+  spin: number;  // 1..10
+  time: number;  // 1..10
+}
 
-export interface KingPlayer {
+export interface PoolCueDef {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  minLevel: number;
+  shaftColor: string;
+  buttColor: string;
+  accentColor: string;
+  tipColor: string;
+  ringColor: string;
+  stats: PoolStats;
+  tier: 'Starter' | 'Pro' | 'Epic' | 'Legend';
+}
+
+export interface PoolTableDef {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  minLevel: number;
+  feltCenter: string;
+  feltEdge: string;
+  cushionColor: string;
+  railOuter: string;
+  railInner: string;
+  trimGold: string;
+  pocketRim: string;
+  diamondColor: string;
+  tier: 'Classic' | 'Club' | 'VIP' | 'Legend';
+}
+
+export interface PoolChalkDef {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  minLevel: number;
+  color: string;
+  glowColor: string;
+  bonusSpin: number;
+  bonusAim: number;
+  bonusForce: number;
+  tier: 'Basic' | 'Pro' | 'Master' | 'Legend';
+}
+
+export interface PoolProfile {
+  playerId: string;
+  coins: number;
+  xp: number;
+  level: number;
+  wins: number;
+  losses: number;
+  matchesPlayed: number;
+  ballsPotted: number;
+  winStreak: number;
+  bestStreak: number;
+  ownedCues: string[];
+  ownedTables: string[];
+  ownedChalks: string[];
+  equippedCueId: string;
+  equippedTableId: string;
+  equippedChalkId: string;
+  dailyClaimedDate?: string;
+}
+
+export interface PoolPlayer {
   id: string;
   name: string;
   tableName: string;
-  seat: number; // 0..3 clockwise
+  seat: number; // 0..3
+  team?: PoolTeamId; // for 2v2: 0,2 = gold; 1,3 = mint
+  group: PoolBallGroup; // for 1v1 & 2v2
+  score: number; // for 4p FFA or potted count
   accent: string;
-  wins: number;
-  joinedAt: number;
+  level: number;
+  cueId: string;
   isBot?: boolean;
-  botStyle?: 'strategist' | 'rusher' | 'tracker';
+  joinedAt: number;
 }
 
-export interface KingRoom {
+export interface PoolShotRecord {
+  seq: number;
+  shooterId: string;
+  angle: number;
+  power: number; // 0..1
+  spinX: number; // -1..1
+  spinY: number; // -1..1
+  cueX: number;
+  cueY: number;
+  ts: number;
+}
+
+export interface PoolRoom {
   id: string;
   name: string;
-  status: KingRoomStatus;
+  mode: PoolMode;
+  tableThemeId: string;
+  entryCoins: number;
+  potCoins: number;
+  status: PoolRoomStatus;
   createdAt: number;
   createdBy: string;
   hostId: string;
-  round: number; // 1-based pass turn within the current match
-  matchNumber: number; // 1-based game number inside the room
-  hands?: Record<string, KingCard[]>; // playerId -> 4 cards
-  passes?: Record<string, string>; // playerId -> chosen cardId for current round
-  lastTrace?: { seat: number; toSeat: number; cardId: string; role: KingCardRole }[];
+  turnSeat: number;
+  turnStartedAt: number;
+  turnDurationSec: number;
+  ballInHand: boolean;
+  shotSeq: number;
+  balls: PoolBall[];
+  lastShot?: PoolShotRecord;
+  lastMessage?: string;
   winnerId?: string;
   winnerName?: string;
-  winningRole?: KingCardRole;
+  winnerTeam?: PoolTeamId;
   rewardAwarded?: boolean;
-  players: Record<string, Omit<KingPlayer, 'id'>>;
+  players: Record<string, Omit<PoolPlayer, 'id'>>;
 }
 

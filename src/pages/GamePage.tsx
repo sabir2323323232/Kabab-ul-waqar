@@ -1,21 +1,35 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Crown } from 'lucide-react';
 import {
   getOrCreateCustomerId,
   getSavedProfile,
   getSavedTable,
   subscribeCurrentCustomer,
 } from '../services/realtimeStore';
-import { KingPoliceGame } from '../components/KingPoliceGame';
+import { PoolGameHub } from '../components/pool/PoolGameHub';
+import { PoolMode } from '../types/models';
 
-function getAutoStart(): boolean {
-  if (typeof window === 'undefined') return false;
-  return new URLSearchParams(window.location.search).get('autostart') === '1';
-}
-
-function getInitialFocusOnline(): boolean {
-  if (typeof window === 'undefined') return false;
-  return new URLSearchParams(window.location.search).get('mode') === 'online';
+function getParams() {
+  if (typeof window === 'undefined') {
+    return {
+      autoStart: false,
+      tab: 'play' as 'play' | 'online' | 'shop' | 'stats',
+      mode: '1v1' as PoolMode,
+    };
+  }
+  const sp = new URLSearchParams(window.location.search);
+  const tabParam = sp.get('tab');
+  const modeParam = sp.get('mode');
+  return {
+    autoStart: sp.get('autostart') === '1',
+    tab:
+      tabParam === 'online' || tabParam === 'shop' || tabParam === 'stats'
+        ? tabParam
+        : ('play' as 'play' | 'online' | 'shop' | 'stats'),
+    mode:
+      modeParam === '2v2' || modeParam === '4p'
+        ? (modeParam as PoolMode)
+        : ('1v1' as PoolMode),
+  };
 }
 
 export function GamePage() {
@@ -25,8 +39,7 @@ export function GamePage() {
   const [tableName, setTableName] = useState(
     () => savedProfile?.preferredTable || getSavedTable() || 'Table 1'
   );
-  const autoStart = useMemo(() => getAutoStart(), []);
-  const initialFocusOnline = useMemo(() => getInitialFocusOnline(), []);
+  const params = useMemo(() => getParams(), []);
 
   useEffect(() => {
     const unsub = subscribeCurrentCustomer(playerId, (p) => {
@@ -43,43 +56,16 @@ export function GamePage() {
     return () => unsub();
   }, [playerId, savedProfile]);
 
-  const handleIdentity = (name: string, table: string) => {
-    setPlayerName(name);
-    setTableName(table);
-  };
-
   return (
-    <div className="min-h-screen bg-[#120D0B] text-[#FAF8F5] flex flex-col">
-      <header className="px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 border-b border-[#2F241D] bg-[#18120F]">
-        <a
-          href="/index.html"
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#D6CFC5] hover:text-white whitespace-nowrap shrink-0 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Menu</span>
-        </a>
-
-        <div className="flex items-center gap-2 text-white font-display font-bold text-base sm:text-lg whitespace-nowrap">
-          <Crown className="w-5 h-5 text-[#F59E0B]" />
-          <span>King Police Chor Gal</span>
-        </div>
-
-        <a
-          href="/reward.html"
-          className="text-xs font-semibold text-[#FCD34D] hover:underline whitespace-nowrap shrink-0"
-        >
-          Inamat
-        </a>
-      </header>
-
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6">
-        <KingPoliceGame
+    <div className="min-h-[100dvh] bg-[radial-gradient(circle_at_top,#103828_0%,#0B1411_48%,#070B09_100%)] text-[#FAF8F5] flex flex-col overflow-x-hidden">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-2.5 sm:px-5 pt-2.5 sm:pt-3 pb-24">
+        <PoolGameHub
           playerId={playerId}
           playerName={playerName}
           tableName={tableName}
-          onChangeIdentity={handleIdentity}
-          autoStartPractice={autoStart}
-          initialFocusOnline={initialFocusOnline}
+          initialTab={params.tab}
+          initialMode={params.mode}
+          autoStartOffline={params.autoStart}
         />
       </main>
     </div>

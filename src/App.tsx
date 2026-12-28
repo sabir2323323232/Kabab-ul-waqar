@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  Crown,
   Flame,
   Gamepad2,
   Gift,
@@ -16,7 +15,6 @@ import { FoodImage } from './components/FoodImage';
 import { RegisterModal } from './components/RegisterModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { CustomOrderBuilder } from './components/CustomOrderBuilder';
-import { TypographicDeckHero } from './components/TypographicCard';
 import { IMAGE_ASSETS } from './data/seedMenu';
 import {
   getOrCreateCustomerId,
@@ -578,69 +576,81 @@ export default function App() {
           />
         </div>
 
-        {/* Dedicated Game Zone Showcase — Flagship King Police Chor Gal ONLY */}
-        <section aria-labelledby="game-zone-heading" className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#E7E2DB] pb-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B45309] flex items-center gap-1.5">
+        {/* Dedicated Game Zone Showcase — 8 Ball Pool Club */}
+        <section aria-labelledby="game-zone-heading" className="space-y-5">
+          <div className="rounded-3xl bg-gradient-to-br from-[#0F3326] via-[#13261F] to-[#0B110F] text-white border border-[#C89246]/35 p-6 sm:p-10 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+            <div className="space-y-4 max-w-xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#FDE68A] flex items-center gap-2">
                 <Gamepad2 className="w-4 h-4" />
-                <span>Waiting Time Fun</span>
+                <span>Offline Bots · Online 1v1, 2v2 &amp; 4 Dost</span>
               </p>
               <h2
                 id="game-zone-heading"
-                className="font-display text-3xl font-bold text-[#1A1715] mt-1 tracking-tight"
+                className="font-display text-3xl sm:text-5xl font-bold leading-tight [text-wrap:balance]"
               >
-                King Police Chor Gal
+                8 Ball Pool Club
               </h2>
-            </div>
-            <a
-              href="/game.html"
-              className="text-sm font-semibold text-[#B45309] hover:text-[#92400E] inline-flex items-center gap-1 whitespace-nowrap"
-            >
-              <span>Game Lobby Kholo</span>
-              <ArrowRight className="w-4 h-4" />
-            </a>
-          </div>
-
-          <div className="group relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#0E2F23] text-white rounded-3xl overflow-hidden border border-[#245A44] shadow-lg hover:shadow-2xl transition-all duration-300">
-            <div className="lg:col-span-7 relative bg-[#0A2219]">
-              <TypographicDeckHero />
-            </div>
-
-            <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-center gap-5 bg-[#0E2F23]">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#FCD34D]">
-                <Crown className="w-4 h-4" />
-                <span>4 Players · 16 Cards · Bots &amp; Online</span>
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="font-display text-3xl sm:text-4xl font-bold leading-tight text-white [text-wrap:balance]">
-                  4 Pate Pure Karo, Baazi Jeeto
-                </h3>
-                <p className="text-sm text-[#D1E7DC] leading-relaxed">
-                  Har player ko 4 King, 4 Police, 4 Chor aur 4 Gal ke mix pate milte hain. Ek-ek patta aage pass karo — jo pehle ek jaise 4 pate jama kare, wo jeet jata hai!
-                </p>
-              </div>
-
+              <p className="text-sm sm:text-base text-[#D1E7DC] leading-relaxed">
+                Play Store jaisa smooth 8 Ball Pool — <strong>offline bots</strong> ya <strong>4 doston ke sath online</strong> khelo! Level barhao, coins kamao, aur Shop se naye <strong>Cues, Tables aur Chalks</strong> khareedo. Online jeetne par <strong>+2 Loyalty Points</strong> bhi!
+              </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <a
                   href="/game.html?autostart=1"
-                  className="btn-sheen inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#D97706] hover:bg-[#F59E0B] text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                  className="btn-sheen px-5 py-3 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#111827] text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
                 >
-                  <span>Bots ke Sath Khelo</span>
+                  <span>Offline Khelo</span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
                 <a
-                  href="/game.html?mode=online"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-[#FCD34D]/65 bg-white/5 hover:bg-white/15 text-[#FDE68A] text-sm font-semibold transition-colors whitespace-nowrap"
+                  href="/game.html?tab=online&mode=4p"
+                  className="px-5 py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-[#052E16] text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
                 >
-                  <span>Online Khelo</span>
+                  <span>4 Dost Online</span>
+                </a>
+                <a
+                  href="/game.html?tab=shop"
+                  className="px-5 py-3 rounded-xl border border-[#FCD34D]/60 text-[#FEF3C7] hover:bg-white/10 text-sm font-bold whitespace-nowrap transition-colors"
+                >
+                  <span>Pool Shop</span>
                 </a>
               </div>
+            </div>
 
-              <p className="text-xs font-medium text-[#A7F3D0]">
-                Online jeetne par +1 loyalty point apke account mein add hota hai
-              </p>
+            {/* Clean Stylized Miniature Pool Table Emblem */}
+            <div
+              aria-hidden="true"
+              className="w-full lg:w-[360px] shrink-0 rounded-2xl bg-[#3F2314] p-3 border-2 border-[#C89246]/70 shadow-2xl"
+            >
+              <div
+                style={{
+                  background: 'radial-gradient(circle at center, #15803D 0%, #0A4D28 100%)',
+                }}
+                className="aspect-[16/9] rounded-lg relative overflow-hidden flex items-center justify-center border border-black/40"
+              >
+                <div className="w-3 h-3 rounded-full bg-black absolute top-0 left-0 -translate-x-1/3 -translate-y-1/3" />
+                <div className="w-3 h-3 rounded-full bg-black absolute top-0 right-0 translate-x-1/3 -translate-y-1/3" />
+                <div className="w-3 h-3 rounded-full bg-black absolute bottom-0 left-0 -translate-x-1/3 translate-y-1/3" />
+                <div className="w-3 h-3 rounded-full bg-black absolute bottom-0 right-0 translate-x-1/3 translate-y-1/3" />
+
+                <div className="flex items-center gap-6">
+                  <div className="w-8 h-8 rounded-full bg-[#FAF8F2] shadow-lg ring-1 ring-black/20" />
+                  <div className="w-12 h-12 rounded-full bg-[#111827] shadow-xl flex items-center justify-center ring-2 ring-[#FDE68A]/40">
+                    <span className="w-6 h-6 rounded-full bg-white text-[#111827] font-mono text-sm font-bold flex items-center justify-center">
+                      8
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <span className="w-6 h-6 rounded-full bg-[#FACC15] shadow" />
+                    <span className="w-6 h-6 rounded-full bg-[#DC2626] shadow" />
+                    <span className="w-6 h-6 rounded-full bg-[#2563EB] shadow" />
+                    <span className="w-6 h-6 rounded-full bg-[#EA580C] shadow" />
+                  </div>
+                </div>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold text-[#FDE68A] px-1">
+                <span>6 Pro Cues · 5 Tables · 4 Chalks</span>
+                <span className="text-[#6EE7B7]">Levels &amp; Coins</span>
+              </div>
             </div>
           </div>
         </section>

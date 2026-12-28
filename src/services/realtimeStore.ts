@@ -18,13 +18,16 @@ import { IMAGE_ASSETS, SEED_MENU_ITEMS } from '../data/seedMenu';
 import {
   BillRequest,
   CustomerProfile,
-  KingCard,
-  KingCardRole,
-  KingPlayer,
-  KingRoom,
   MenuItem,
   Offer,
   Order,
+  PoolBall,
+  PoolMode,
+  PoolPlayer,
+  PoolProfile,
+  PoolRoom,
+  PoolShotRecord,
+  PoolTeamId,
   Redemption,
   SyncState,
 } from '../types/models';
@@ -35,12 +38,17 @@ import {
   REGISTER_BONUS_POINTS,
 } from '../utils/orderMath';
 import {
-  dealBalancedHands,
-  findNextOpenSeat,
-  KING_BOT_PROFILES,
-  KING_ROOM_CAPACITY,
-  KING_WIN_REWARD_POINTS,
-} from '../game/kingGameRules';
+  createDefaultPoolProfile,
+  findNextOpenPoolSeat,
+  getEffectiveCueStats,
+  getModeCapacity,
+  getTeamForPoolSeat,
+  getTurnDurationSec,
+  POOL_BOT_NAMES,
+  POOL_SEAT_ACCENTS,
+  POOL_WIN_LOYALTY_POINTS,
+} from '../game/poolCatalog';
+import { createStandardRack } from '../game/poolPhysics';
 
 const LS_KEYS = {
   profile: 'kwq_profile_v1',
@@ -720,31 +728,96 @@ export async function redeemRewardVoucher(input: {
   return { redemption, synced };
 }
 
-// ============ ONLINE KING POLICE CHOR GAL ROOMS (/kingGameRooms) ============
+// ============ 8 BALL POOL PROFILES, SHOP & 4-PLAYER ONLINE ROOMS ============
 
-const KING_SEAT_ACCENTS = ['#F59E0B', '#38BDF8', '#A78BFA', '#2DD4BF'];
+const POOL_PROFILE_LS_PREFIX = 'kwq_pool_profile_v1_';
 
-function buildHandsMapForPlayers(
-  players: Record<string, Omit<KingPlayer, 'id'>>
-): Record<string, KingCard[]> {
-  const dealt = dealBalancedHands();
-  const hands: Record<string, KingCard[]> = {};
-  const entries = Object.entries(players).sort((a, b) => a[1].seat - b[1].seat);
-  entries.forEach(([playerId, player], idx) => {
-    const slot = player.seat >= 0 && player.seat < KING_ROOM_CAPACITY ? player.seat : idx;
-    hands[playerId] = dealt[slot] || dealt[idx];
-  });
-  return hands;
+export function getSavedPoolProfile(playerId: string): PoolProfile {
+  const key = POOL_PROFILE_LS_PREFIX + playerId;
+  const stored = readLS<PoolProfile | null>(key, null);
+  if (stored && typeof stored.coins === 'number') {
+    return {
+      ...createDefaultPoolProfile(playerId),
+      ...stored,
+      playerId,
+      ownedCues: Array.isArray(stored.ownedCues) && stored.ownedCues.length ? stored.ownedCues : ['cue_classic'],
+      ownedTables: Array.isArray(stored.ownedTables) && stored.ownedTables.length ? stored.ownedTables : ['table_green'],
+      ownedChalks: Array.isArray(stored.ownedChalks) && stored.ownedChalks.length ? stored.ownedChalks : ['chalk_blue'],
+    };
+  }
+  const fresh = createDefaultPoolProfile(playerId);
+  writeLS(key, fresh);
+  return fresh;
 }
 
-export function subscribeKingRooms(
-  cb: (rooms: KingRoom[], sync: SyncState) => void
+export async function savePoolProfile(profile: PoolProfile): Promise<void> {
+  writeLS(POOL_PROFILE_LS_PREFIX + profile.playerId, profile);
+  try {
+    const db = getRealtimeDb();
+    await set(ref(db, 'poolProfiles/' + profile.playerId), profile);
+  } catch {
+    // localStorage remains authoritative offline fallback
+  }
+}
+
+export function subscribePoolProfile(
+  playerId: string,
+  cb: (profile: PoolProfile) => void
+): () => void {
+  const local = getSavedPoolProfile(playerId);
+  cb(local);
+  try {
+    const db = getRealtimeDb();
+    return onValue(
+      ref(db, 'poolProfiles/' + playerId),
+      (snap) => {
+        if (!snap.exists()) return;
+        const val = snap.val() as Partial<PoolProfile>;
+        const merged: PoolProfile = {
+          ...createDefaultPoolProfile(playerId),
+          ...val,
+          playerId,
+          ownedCues: Array.isArray(val.ownedCues) && val.ownedCues.length ? val.ownedCues : local.ownedCues,
+          ownedTables: Array.isArray(val.ownedTables) && val.ownedTables.length ? val.ownedTables : local.ownedTables,
+          ownedChalks: Array.isArray(val.ownedChalks) && val.ownedChalks.length ? val.ownedChalks : local.ownedChalks,
+        };
+        writeLS(POOL_PROFILE_LS_PREFIX + playerId, merged);
+        cb(merged);
+      },
+      () => {}
+    );
+  } catch {
+    return () => {};
+  }
+}
+
+export function getTodayKey(): string {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+export async function claimDailyPoolBonus(profile: PoolProfile): Promise<{ claimed: boolean; profile: PoolProfile }> {
+  const today = getTodayKey();
+  if (profile.dailyClaimedDate === today) {
+    return { claimed: false, profile };
+  }
+  const updated: PoolProfile = {
+    ...profile,
+    coins: profile.coins + 350,
+    dailyClaimedDate: today,
+  };
+  await savePoolProfile(updated);
+  return { claimed: true, profile: updated };
+}
+
+export function subscribePoolRooms(
+  cb: (rooms: PoolRoom[], sync: SyncState) => void
 ): () => void {
   cb([], 'connecting');
   try {
     const db = getRealtimeDb();
     return onValue(
-      ref(db, 'kingGameRooms'),
+      ref(db, 'poolRooms'),
       (snap) => {
         const val = snap.val();
         if (!val || typeof val !== 'object') {
@@ -752,22 +825,17 @@ export function subscribeKingRooms(
           return;
         }
         const now = Date.now();
-        const list: KingRoom[] = Object.entries(val as Record<string, Omit<KingRoom, 'id'>>)
-          .map(([id, room]) => ({
-            ...room,
+        const list = Object.entries(val as Record<string, Omit<PoolRoom, 'id'>>)
+          .map(([id, raw]) => ({
+            ...raw,
             id,
-            players: room.players || {},
-            passes: room.passes || {},
-            hands: room.hands || {},
-            round: room.round || 1,
-            matchNumber: room.matchNumber || 1,
-          }))
+            players: raw.players || {},
+            balls: Array.isArray(raw.balls) ? raw.balls : createStandardRack(),
+          }) as PoolRoom)
           .filter((r) => {
             const ageMs = now - (r.createdAt || 0);
-            if (ageMs > 2 * 60 * 60 * 1000) return false;
-            const humanPlayers = Object.values(r.players || {}).filter((p) => !p.isBot).length;
-            if (r.status === 'finished' && ageMs > 5 * 60 * 1000) return false;
-            if (humanPlayers === 0 && ageMs > 2 * 60 * 1000) return false;
+            if (ageMs > 3 * 60 * 60 * 1000) return false;
+            if (r.status === 'finished' && ageMs > 10 * 60 * 1000) return false;
             return true;
           })
           .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -781,289 +849,262 @@ export function subscribeKingRooms(
   }
 }
 
-export async function createKingRoom(input: {
+export async function createPoolRoom(input: {
   roomName: string;
-  playerId: string;
-  playerName: string;
+  mode: PoolMode;
+  tableThemeId: string;
+  entryCoins: number;
+  hostId: string;
+  hostName: string;
   tableName: string;
-}): Promise<KingRoom> {
+  hostLevel: number;
+  hostCueId: string;
+  hostChalkId: string;
+}): Promise<{ room: PoolRoom | null; error?: string }> {
   const now = Date.now();
-  const safeName = input.roomName.trim() || `Table ${Math.floor((now % 900) + 100)}`;
-  const hostName = input.playerName.trim() || 'Player';
-  const roomData: Omit<KingRoom, 'id'> = {
-    name: safeName,
-    status: 'waiting',
-    createdAt: now,
-    createdBy: hostName,
-    hostId: input.playerId,
-    round: 1,
-    matchNumber: 1,
-    players: {
-      [input.playerId]: {
-        name: hostName,
-        tableName: input.tableName.trim() || 'Table 1',
-        seat: 0,
-        accent: KING_SEAT_ACCENTS[0],
-        wins: 0,
-        joinedAt: now,
-      },
-    },
+  const capacity = getModeCapacity(input.mode);
+  const stats = getEffectiveCueStats(input.hostCueId, input.hostChalkId);
+  const hostPlayer: Omit<PoolPlayer, 'id'> = {
+    name: input.hostName.trim() || 'Player',
+    tableName: input.tableName.trim() || 'Table 1',
+    seat: 0,
+    ...(input.mode === '2v2' ? { team: getTeamForPoolSeat(0) } : {}),
+    group: 'any',
+    score: 0,
+    accent: POOL_SEAT_ACCENTS[0],
+    level: input.hostLevel,
+    cueId: input.hostCueId,
+    joinedAt: now,
   };
 
-  const tempId = `king_${now}_${Math.random().toString(36).slice(2, 5)}`;
+  const payload: Omit<PoolRoom, 'id'> = {
+    name: input.roomName.trim() || (input.hostName.trim() || 'Pro') + ' Club Room',
+    mode: input.mode,
+    tableThemeId: input.tableThemeId,
+    entryCoins: input.entryCoins,
+    potCoins: input.entryCoins * capacity,
+    status: 'waiting',
+    createdAt: now,
+    createdBy: input.hostName.trim() || 'Host',
+    hostId: input.hostId,
+    turnSeat: 0,
+    turnStartedAt: now,
+    turnDurationSec: getTurnDurationSec(stats),
+    ballInHand: false,
+    shotSeq: 0,
+    balls: createStandardRack(),
+    lastMessage: 'Match tayar — doston ka intezar hai!',
+    players: { [input.hostId]: hostPlayer },
+  };
+
   try {
     const db = getRealtimeDb();
-    const newRef = push(ref(db, 'kingGameRooms'));
-    await set(newRef, roomData);
-    return { id: newRef.key || tempId, ...roomData };
+    const newRef = push(ref(db, 'poolRooms'));
+    const id = newRef.key || 'pool_' + now;
+    await set(newRef, payload);
+    return { room: { ...payload, id } };
   } catch {
-    return { id: tempId, ...roomData };
+    return { room: null, error: 'Room bananay mein masla aaya. Internet check karein.' };
   }
 }
 
-export async function joinKingRoom(input: {
-  room: KingRoom;
+export async function joinPoolRoom(input: {
+  room: PoolRoom;
   playerId: string;
   playerName: string;
   tableName: string;
-}): Promise<{ ok: boolean; error?: string; room?: KingRoom }> {
+  level: number;
+  cueId: string;
+}): Promise<{ ok: boolean; room?: PoolRoom; error?: string }> {
   const existing = input.room.players || {};
-  const count = Object.keys(existing).length;
+  if (existing[input.playerId]) return { ok: true, room: input.room };
 
-  if (existing[input.playerId]) {
-    return { ok: true, room: input.room };
-  }
-  if (count >= KING_ROOM_CAPACITY) {
-    return { ok: false, error: 'Ye room full hai (4/4). Naya room banayein!' };
+  const capacity = getModeCapacity(input.room.mode);
+  if (Object.keys(existing).length >= capacity) {
+    return { ok: false, error: 'Ye room full hai (' + capacity + '/' + capacity + ').' };
   }
   if (input.room.status !== 'waiting') {
-    return { ok: false, error: 'Is room mein game shuru ho chuka hai. Doosra room join karein!' };
+    return { ok: false, error: 'Is room mein match chal raha hai.' };
   }
 
   const usedSeats = Object.values(existing).map((p) => p.seat);
-  const seat = findNextOpenSeat(usedSeats);
-  const playerData: Omit<KingPlayer, 'id'> = {
+  const seat = findNextOpenPoolSeat(usedSeats, capacity);
+  const playerData: Omit<PoolPlayer, 'id'> = {
     name: input.playerName.trim() || 'Player',
     tableName: input.tableName.trim() || 'Table 1',
     seat,
-    accent: KING_SEAT_ACCENTS[seat % KING_SEAT_ACCENTS.length],
-    wins: 0,
+    ...(input.room.mode === '2v2' ? { team: getTeamForPoolSeat(seat) } : {}),
+    group: 'any',
+    score: 0,
+    accent: POOL_SEAT_ACCENTS[seat % POOL_SEAT_ACCENTS.length],
+    level: input.level,
+    cueId: input.cueId,
     joinedAt: Date.now(),
-  };
-
-  const mergedPlayers = {
-    ...existing,
-    [input.playerId]: playerData,
   };
 
   try {
     const db = getRealtimeDb();
-    await set(ref(db, `kingGameRooms/${input.room.id}/players/${input.playerId}`), playerData);
-
-    const snap = await get(ref(db, `kingGameRooms/${input.room.id}/players`));
-    const latestPlayers = (snap.exists() ? snap.val() : mergedPlayers) as Record<
+    await set(ref(db, 'poolRooms/' + input.room.id + '/players/' + input.playerId), playerData);
+    const snap = await get(ref(db, 'poolRooms/' + input.room.id + '/players'));
+    const latest = (snap.exists() ? snap.val() : { ...existing, [input.playerId]: playerData }) as Record<
       string,
-      Omit<KingPlayer, 'id'>
+      Omit<PoolPlayer, 'id'>
     >;
-    if (Object.keys(latestPlayers).length >= KING_ROOM_CAPACITY) {
-      const hands = buildHandsMapForPlayers(latestPlayers);
-      await update(ref(db, `kingGameRooms/${input.room.id}`), {
+    if (Object.keys(latest).length >= capacity) {
+      await update(ref(db, 'poolRooms/' + input.room.id), {
         status: 'playing',
-        round: 1,
-        hands,
-        passes: null,
-        winnerId: null,
-        winnerName: null,
-        winningRole: null,
-        rewardAwarded: false,
+        turnSeat: 0,
+        turnStartedAt: Date.now(),
+        ballInHand: false,
+        balls: createStandardRack(),
+        lastMessage: 'Sab player aa gaye — Break Shot lagao!',
       });
     }
-    return {
-      ok: true,
-      room: {
-        ...input.room,
-        players: latestPlayers,
-      },
-    };
+    return { ok: true, room: { ...input.room, players: latest } };
   } catch {
-    return { ok: false, error: 'Room join karne mein masla aaya. Dobara koshish karein.' };
+    return { ok: false, error: 'Room join nahi ho saka.' };
   }
 }
 
-export async function startKingRoomNow(
-  roomId: string,
-  currentRoom: KingRoom,
+export async function startPoolRoomNow(
+  room: PoolRoom,
   fillBots: boolean
-): Promise<KingRoom | null> {
-  const playersCopy: Record<string, Omit<KingPlayer, 'id'>> = { ...(currentRoom.players || {}) };
+): Promise<PoolRoom | null> {
+  const playersCopy: Record<string, Omit<PoolPlayer, 'id'>> = { ...(room.players || {}) };
+  const capacity = getModeCapacity(room.mode);
 
   if (fillBots) {
     const usedSeats = new Set(Object.values(playersCopy).map((p) => p.seat));
     let botIdx = 0;
-    for (let seat = 0; seat < KING_ROOM_CAPACITY; seat++) {
+    for (let seat = 0; seat < capacity; seat++) {
       if (!usedSeats.has(seat)) {
-        const botPreset = KING_BOT_PROFILES[botIdx % KING_BOT_PROFILES.length];
-        botIdx += 1;
-        const botId = `bot_seat_${seat}`;
-        playersCopy[botId] = {
-          name: botPreset.name,
+        playersCopy['bot_seat_' + seat] = {
+          name: POOL_BOT_NAMES[botIdx % POOL_BOT_NAMES.length],
           tableName: 'Bot',
           seat,
-          accent: botPreset.accent,
-          wins: 0,
-          joinedAt: Date.now(),
+          ...(room.mode === '2v2' ? { team: getTeamForPoolSeat(seat) } : {}),
+          group: 'any',
+          score: 0,
+          accent: POOL_SEAT_ACCENTS[seat % POOL_SEAT_ACCENTS.length],
+          level: Math.max(1, Math.min(8, 2 + botIdx)),
+          cueId: botIdx % 2 === 0 ? 'cue_amber' : 'cue_emerald',
           isBot: true,
-          botStyle: botPreset.style,
+          joinedAt: Date.now(),
         };
+        botIdx += 1;
       }
     }
   }
 
-  const hands = buildHandsMapForPlayers(playersCopy);
+  Object.keys(playersCopy).forEach((k) => {
+    playersCopy[k] = { ...playersCopy[k], score: 0, group: 'any' };
+  });
+
+  const balls = createStandardRack();
   const patch = {
     status: 'playing' as const,
-    round: 1,
-    hands,
-    passes: null,
-    lastTrace: null,
-    winnerId: null,
-    winnerName: null,
-    winningRole: null,
-    rewardAwarded: false,
     players: playersCopy,
+    turnSeat: 0,
+    turnStartedAt: Date.now(),
+    ballInHand: false,
+    shotSeq: 0,
+    balls,
+    lastShot: undefined,
+    winnerId: undefined,
+    winnerName: undefined,
+    winnerTeam: undefined,
+    rewardAwarded: false,
+    lastMessage: 'Match shuru! Break Shot khelo.',
   };
 
   try {
     const db = getRealtimeDb();
-    await update(ref(db, `kingGameRooms/${roomId}`), patch);
-    return {
-      ...currentRoom,
-      ...patch,
-      passes: {},
-      lastTrace: [],
-      winnerId: undefined,
-      winnerName: undefined,
-      winningRole: undefined,
+    await update(ref(db, 'poolRooms/' + room.id), {
+      status: 'playing',
+      players: playersCopy,
+      turnSeat: 0,
+      turnStartedAt: patch.turnStartedAt,
+      ballInHand: false,
+      shotSeq: 0,
+      balls,
+      lastShot: null,
+      winnerId: null,
+      winnerName: null,
+      winnerTeam: null,
       rewardAwarded: false,
-    };
+      lastMessage: patch.lastMessage,
+    });
+    return { ...room, ...patch };
   } catch {
     return null;
   }
 }
 
-export async function submitKingPass(input: {
-  roomId: string;
-  playerId: string;
-  cardId: string;
-}): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    await set(
-      ref(db, `kingGameRooms/${input.roomId}/passes/${input.playerId}`),
-      input.cardId
-    );
-  } catch {
-    // ignore transient errors; retry allowed
-  }
-}
-
-export async function submitKingBotPasses(
+export async function broadcastPoolShot(
   roomId: string,
-  botPasses: Record<string, string>
+  shot: PoolShotRecord
 ): Promise<void> {
-  if (Object.keys(botPasses).length === 0) return;
   try {
     const db = getRealtimeDb();
-    await update(ref(db, `kingGameRooms/${roomId}/passes`), botPasses);
+    await update(ref(db, 'poolRooms/' + roomId), {
+      shotSeq: shot.seq,
+      lastShot: shot,
+    });
+  } catch {
+    // ignore transient errors
+  }
+}
+
+export async function commitPoolTurnState(
+  roomId: string,
+  patch: {
+    balls: PoolBall[];
+    turnSeat: number;
+    ballInHand: boolean;
+    players: Record<string, Omit<PoolPlayer, 'id'>>;
+    lastMessage: string;
+    winnerId?: string;
+    winnerName?: string;
+    winnerTeam?: PoolTeamId;
+    finished?: boolean;
+  }
+): Promise<void> {
+  try {
+    const db = getRealtimeDb();
+    const dbPatch: Record<string, unknown> = {
+      balls: patch.balls,
+      turnSeat: patch.turnSeat,
+      turnStartedAt: Date.now(),
+      ballInHand: patch.ballInHand,
+      players: patch.players,
+      lastMessage: patch.lastMessage,
+    };
+    if (patch.finished) {
+      dbPatch.status = 'finished';
+      dbPatch.winnerId = patch.winnerId || null;
+      dbPatch.winnerName = patch.winnerName || null;
+      dbPatch.winnerTeam = patch.winnerTeam || null;
+    }
+    await update(ref(db, 'poolRooms/' + roomId), dbPatch);
   } catch {
     // ignore
   }
 }
 
-export async function commitKingRoundAdvance(input: {
-  roomId: string;
-  nextRound: number;
-  nextHands: Record<string, KingCard[]>;
-  lastTrace: { seat: number; toSeat: number; cardId: string; role: KingCardRole }[];
-}): Promise<void> {
+export async function leavePoolRoom(roomId: string, playerId: string): Promise<void> {
   try {
     const db = getRealtimeDb();
-    await update(ref(db, `kingGameRooms/${input.roomId}`), {
-      round: input.nextRound,
-      hands: input.nextHands,
-      passes: null,
-      lastTrace: input.lastTrace,
-    });
+    await remove(ref(db, 'poolRooms/' + roomId + '/players/' + playerId));
   } catch {
     // ignore
   }
 }
 
-export async function claimKingVictory(input: {
-  roomId: string;
-  winnerId: string;
-  winnerName: string;
-  winningRole: KingCardRole;
-  isBot?: boolean;
-}): Promise<boolean> {
+export async function awardPoolMatchWinLoyalty(playerId: string): Promise<boolean> {
   try {
-    const db = getRealtimeDb();
-    const roomRef = ref(db, `kingGameRooms/${input.roomId}`);
-    const snap = await get(roomRef);
-    if (!snap.exists()) return false;
-    const room = snap.val() as Partial<KingRoom>;
-    if (room.winnerId) {
-      return room.winnerId === input.winnerId;
-    }
-
-    const currentWins = room.players?.[input.winnerId]?.wins || 0;
-    await update(roomRef, {
-      status: 'finished',
-      winnerId: input.winnerId,
-      winnerName: input.winnerName,
-      winningRole: input.winningRole,
-      rewardAwarded: !input.isBot,
-      [`players/${input.winnerId}/wins`]: currentWins + 1,
-    });
-
-    if (!input.isBot) {
-      await addCustomerPoints(input.winnerId, KING_WIN_REWARD_POINTS, 0, 0);
-    }
+    await addCustomerPoints(playerId, POOL_WIN_LOYALTY_POINTS, 0, 0);
     return true;
   } catch {
     return false;
-  }
-}
-
-export async function startKingNextMatch(
-  roomId: string,
-  currentRoom: KingRoom
-): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    const hands = buildHandsMapForPlayers(currentRoom.players || {});
-    await update(ref(db, `kingGameRooms/${roomId}`), {
-      status: 'playing',
-      round: 1,
-      matchNumber: (currentRoom.matchNumber || 1) + 1,
-      hands,
-      passes: null,
-      lastTrace: null,
-      winnerId: null,
-      winnerName: null,
-      winningRole: null,
-      rewardAwarded: false,
-    });
-  } catch {
-    // ignore
-  }
-}
-
-export async function leaveKingRoom(roomId: string, playerId: string): Promise<void> {
-  try {
-    const db = getRealtimeDb();
-    await remove(ref(db, `kingGameRooms/${roomId}/players/${playerId}`));
-  } catch {
-    // ignore
   }
 }
